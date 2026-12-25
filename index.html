@@ -25,7 +25,7 @@ main:has(.match)>header,main:has(.match)>#msg{display:none}
 #answer{padding:7px 4px}.match h2{font-size:18px}
 }
 </style><main><header>🎨 涂鸦派对 <button onclick="rules.showModal()">玩法说明</button></header><div id=msg></div><section id=app></section></main>
-<dialog id=rules>分享房号给朋友，2～12 人轮流作画。每人 60 秒，不能写字或拼音。第一个猜中得 2 分，画手得 1 分。每人画一次，最高分获胜。房主需保持页面在前台，游戏中掉线无法补位。<br><button onclick="rules.close()">明白了</button></dialog>
+<dialog id=rules>分享房号给朋友，2～12 人轮流作画。每人 60 秒，不能写字或拼音。每位猜中者得 2 分，画手每轮最多得 1 分。首位猜中后最多再猜 30 秒，全部猜中提前结束。每人画一次，最高分获胜。房主需保持页面在前台，游戏中掉线无法补位。<br><button onclick="rules.close()">明白了</button></dialog>
 <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'"></script>
 <script>
 const $=s=>document.getElementById(s),A=$('app'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),icons=[...'🐱🐶🐸🐰🐼🐥🐻🐨🦊🐯🐵🐧'],palette=['#242333','#f54848','#ffad12','#23ad74','#3683ef','#9955de','#ffffff']
@@ -36,12 +36,12 @@ A.innerHTML=`<svg viewBox="0 0 550 158" stroke="#242333" stroke-width="4" stroke
 <path fill="#ffcf36" d="M52 29l6 17 17 5-17 6-6 18-6-18-16-6 16-5Z"/><path stroke="#fa7557" d="M100 105q62 30 157 10t176 1" fill="none" stroke-width="9"/>
 ${[...'你画我猜'].map((x,i)=>'<text font-family="sans-serif" font-weight="1000" font-size="82" fill="'+['#ffcd37','#ff866b','#8cd9ff','#b99afa'][i]+'" transform="translate('+(100+i*86)+' '+(i%2?99:106)+') rotate('+(i%2?5:-6)+')">'+x+'</text>').join('')}
 <g transform="rotate(32 490 80)"><rect x="472" y="22" width="35" height="90" rx="8" fill="#ffcf36"/><path fill="#ffa1ac" d="M472 45V30q0-8 8-8h19q8 0 8 8v15Z"/><path fill="#ffe2bb" d="M472 111l18 32 17-32Z"/><path d="M485 133h10l-5 10Z"/><path fill="none" d="M482 69v4m15-4v4m-12 9q5 6 10 0"/></g><path stroke="#8263fc" fill="none" d="M25 105q20-25 28 0t28-3"/></svg>
-<article><h2>12 人联机局</h2><p>每轮 60 秒 · 开局后横放手机可放大画布</p><input id=nick maxlength=10 placeholder="你的昵称"><button class=primary onclick="send('create',{name:nick.value})">创建房间</button><p>或者加入好友的房间</p><div class=row><input id=room inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{name:nick.value,code:room.value.trim()})">加入</button></div></article>`
+<article><h2>12 人联机局</h2><p>首位猜中后最多再猜 30 秒 · 横屏画布更大</p><input id=nick maxlength=10 placeholder="你的昵称"><button class=primary onclick="send('create',{name:nick.value})">创建房间</button><p>或者加入好友的房间</p><div class=row><input id=room inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{name:nick.value,code:room.value.trim()})">加入</button></div></article>`
 room.value=location.hash.slice(1).match(/^\d{6}$/)?.[0]||''}
 let peer,server,game,my,timeout
-const prefix='oolailo-doodle12-v2-',words='长颈鹿 潜水艇 烤红薯 月亮 猫头鹰 火锅 爬山 吹泡泡 冰淇淋 摩天轮 恐龙 袋鼠 降落伞 向日葵 金字塔 过山车 独角兽 打喷嚏 抓娃娃 钓鱼 热气球 螃蟹 西瓜 仙人掌 大熊猫 喝奶茶 烤串 海盗船 洗头发 望远镜 打篮球 龙卷风 太阳镜 圣诞树 刷牙 雪人 孔雀开屏 对牛弹琴 画蛇添足 鸡飞狗跳 井底之蛙 掩耳盗铃 守株待兔 狼吞虎咽 跳绳 打伞 滑雪 机器人 章鱼 飞碟 直升机 披萨 蝴蝶 电风扇 打呼噜 骑自行车 红绿灯 旋转木马 蜘蛛网 水母'.split(' ')
+const prefix='oolailo-doodle12-v3-',words='长颈鹿 潜水艇 烤红薯 月亮 猫头鹰 火锅 爬山 吹泡泡 冰淇淋 摩天轮 恐龙 袋鼠 降落伞 向日葵 金字塔 过山车 独角兽 打喷嚏 抓娃娃 钓鱼 热气球 螃蟹 西瓜 仙人掌 大熊猫 喝奶茶 烤串 海盗船 洗头发 望远镜 打篮球 龙卷风 太阳镜 圣诞树 刷牙 雪人 孔雀开屏 对牛弹琴 画蛇添足 鸡飞狗跳 井底之蛙 掩耳盗铃 守株待兔 狼吞虎咽 跳绳 打伞 滑雪 机器人 章鱼 飞碟 直升机 披萨 蝴蝶 电风扇 打呼噜 骑自行车 红绿灯 旋转木马 蜘蛛网 水母'.split(' ')
 function round(g){
- g.turn++;g.phase='play';g.end=Date.now()+60000;g.word=g.deck.pop();g.win='';g.chat=[];g.lines=[];g.rev++
+ g.users.forEach(x=>{x.solved=false;x.last=0});g.turn++;g.phase='play';g.end=Date.now()+60000;g.word=g.deck.pop();g.win='';g.chat=[];g.lines=[];g.rev++
 }
 function act(g,u,d){
  let a=d.a
@@ -50,10 +50,14 @@ function act(g,u,d){
  if(g.phase!=='play'||d.turn!==g.turn||Date.now()>=g.end)return
  let painter=g.users[g.turn]
  if(u!==painter){
- if(a!=='guess'||typeof d.text!=='string'||Date.now()-u.last<400)return
+ if(u.solved||a!=='guess'||typeof d.text!=='string')return
  let text=d.text.trim().slice(0,40);if(!text)return;u.last=Date.now()
  if(text.replace(/\s/g,'')!==g.word){g.chat.push([u.name,text]);g.chat=g.chat.slice(-16);return}
- u.score+=2;painter.score++;g.win=u.name
+ u.solved=true;u.score+=2
+ if(!g.win){painter.score++;g.end=Math.min(g.end,Date.now()+30000)}
+ g.win+=(g.win?'、':'')+u.name
+ g.chat.push([u.name,'✅ 猜中了！+2']);g.chat=g.chat.slice(-16)
+ if(g.users.some(x=>x!==painter&&!x.off&&!x.solved))return
  }else if(a==='ink'){
  let v=d.v
  if(!Array.isArray(v)||v.length<4||v.length>300||v.length%2||!v.every(x=>Number.isInteger(x)&&x>=0&&x<=1000)||v[0]>6||![4,10,20,40].includes(v[1])||g.lines.length>=3000)return
@@ -69,14 +73,14 @@ function act(g,u,d){
  }else if(a==='undo'||a==='clear'){
  if(a==='clear')g.lines=[];else while(g.lines.length&&!g.lines.pop().new){}
  g.rev++;return
- }else if(a!=='pass')return
+ }else if(a!=='pass'||g.win)return
  g.phase='show';g.end=Date.now()+5000
 }
 function snapshot(g,u){
  let players=g.users.map(x=>[x.name,x.score,!x.off]),me=g.users.indexOf(u)
  let lines=g.lines.slice(u.rev===g.rev?u.offset:0).map(x=>x.v)
  u.rev=g.rev;u.offset=g.lines.length
- return {players,me,host:me===0,code:g.code,turn:g.turn,phase:g.phase,chat:g.chat,win:g.win,rev:g.rev,lines,length:g.word.length,word:g.phase==='play'&&me!==g.turn?'':g.word,left:Math.max(0,Math.ceil((g.end-Date.now())/1000))}
+ return {solved:!!u.solved,players,me,host:me===0,code:g.code,turn:g.turn,phase:g.phase,chat:g.chat,win:g.win,rev:g.rev,lines,length:g.word.length,word:g.phase==='play'&&me!==g.turn?'':g.word,left:Math.max(0,Math.ceil((g.end-Date.now())/1000))}
 }
 function tick(){
  let g=game;if(!g)return
@@ -138,7 +142,7 @@ function render(s){
  if(changed){view=k;active=null;points=[];rev=-1;offset=0}
  if(['wait','done'].includes(s.phase)){
  let sig=JSON.stringify([p,s.host]);if(!changed&&A.dataset.sig===sig)return;A.dataset.sig=sig;let done=s.phase=='done',max=Math.max(...p.map(x=>x[1]))
- A.innerHTML=`<article><h2>房间 ${s.code} · ${p.length}/12</h2><p>${done?'🏆 '+p.filter(x=>x[1]===max).map(x=>esc(x[0])).join('、')+' 获胜':'将下方网址发给好友，输入昵称后加入'}</p><input readonly onclick="this.select()" value="${location.origin}${location.pathname}?v=wide12#${s.code}"><div class=grid>${icons.map((x,i)=>'<div class=person style="background:'+(i===s.me?'#ffdf78':'#f1ecff')+'"><span>'+x+'</span>'+(p[i]?esc(p[i][0])+(p[i][2]?'':' · 离线')+(done?'<br>'+p[i][1]+' 分':''):'空位')+'</div>').join('')}</div><button onclick="send('leave')">离开房间</button>${s.host?'<button class=primary onclick="send(\'start\')">'+(done?'再来一局':'开始游戏')+'</button>':'<p>等待房主开始</p>'}</article>`
+ A.innerHTML=`<article><h2>房间 ${s.code} · ${p.length}/12</h2><p>${done?'🏆 '+p.filter(x=>x[1]===max).map(x=>esc(x[0])).join('、')+' 获胜':'将下方网址发给好友，输入昵称后加入'}</p><input readonly onclick="this.select()" value="${location.origin}${location.pathname}?v=guess12#${s.code}"><div class=grid>${icons.map((x,i)=>'<div class=person style="background:'+(i===s.me?'#ffdf78':'#f1ecff')+'"><span>'+x+'</span>'+(p[i]?esc(p[i][0])+(p[i][2]?'':' · 离线')+(done?'<br>'+p[i][1]+' 分':''):'空位')+'</div>').join('')}</div><button onclick="send('leave')">离开房间</button>${s.host?'<button class=primary onclick="send(\'start\')">'+(done?'再来一局':'开始游戏')+'</button>':'<p>等待房主开始</p>'}</article>`
  return}
  if(changed){
  A.innerHTML=`<article class=match><div class=row><b id=label></b><strong id=time></strong></div><div class=sheet><canvas width=1000 height=600 id=pad></canvas></div><aside><div id=control></div><div id=chat></div><div id=roster></div></aside></article>`
@@ -147,6 +151,8 @@ function render(s){
  else if(artist)setupPad()
  else control.innerHTML='<form class=row onsubmit="event.preventDefault();if(answer.value.trim())send(\'guess\',{text:answer.value});answer.value=\'\'"><input id=answer autocomplete=off maxlength=40 placeholder="猜猜画的是什么？"><button>发送</button></form>'
  }
+ if(s.phase==='play'&&artist&&s.win){const skip=document.querySelector('.tools button:last-child');if(skip)skip.hidden=true}
+ if(s.phase==='play'&&s.solved&&$('answer'))control.textContent='✅ 你猜对了！+2 分，等待其他玩家'
  $('time').textContent=s.left+' 秒'
  $('label').textContent=(s.turn+1)+'/'+p.length+' · '+(s.phase=='show'?'本轮结束':artist?'你画｜'+s.word:p[s.turn][0]+' 在画 · '+s.length+' 个字')
  if(rev!==s.rev){rev=s.rev;offset=0;ctx.clearRect(0,0,1000,600)}
