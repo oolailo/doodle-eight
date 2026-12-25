@@ -1,0 +1,139 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>你画我猜 · 八人派对</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#242333;background-color:#fff9e9;background-image:radial-gradient(#decfb5 1px,transparent 1px);background-size:20px 20px;font:16px system-ui,sans-serif;text-align:center}main{max-width:840px;margin:auto;padding:18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}button,input,select{font:inherit;font-weight:750;color:inherit;border:2px solid #242333;border-radius:14px;background:white;padding:10px;min-width:0}button{cursor:pointer;box-shadow:2px 3px #242333}button:active{transform:translateY(2px);box-shadow:none}header{font-weight:900}header button{font-size:14px;border-radius:30px}article{background:#fffefa;border:3px solid;border-radius:26px;padding:clamp(14px,3vw,30px);box-shadow:5px 6px #242333;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.person{border:2px solid;border-radius:17px;padding:10px 3px;min-width:0;overflow:hidden;font-weight:bold}.person span{display:block;font-size:40px}.person input{background:transparent;border:none;text-align:center;width:100%;padding:5px 0;border-radius:6px}.person input:focus{background:white}.primary{background:#ffcf36;width:100%;font-size:21px;padding:14px;margin-top:18px}p{color:#645e70;font-size:14px}h2{margin:5px 0}svg{width:100%;max-width:560px;display:block;margin:10px auto -8px}canvas{background:white;width:100%;border-radius:14px;border:2px solid;touch-action:none;margin:12px 0}.tools{display:flex;gap:9px;flex-wrap:wrap;justify-content:center;align-items:center}.tools button{padding:6px;box-shadow:none}.dot{width:29px;height:29px;border-radius:50%}.on{outline:3px solid #8263fc;outline-offset:2px}dialog{max-width:min(420px,90vw);border:3px solid;border-radius:20px;color:inherit;line-height:1.9}dialog::backdrop{background:#24233388}strong{color:#7544cc}#secret{letter-spacing:4px;font-size:34px;padding:25px 0;background:#fff1bd;border-radius:16px;margin:20px 0}b{overflow-wrap:anywhere}@media(max-width:540px){main{padding:12px}.grid{gap:7px}.person span{font-size:31px}.person{font-size:14px}select{padding:7px}article{margin:14px 0}.row{font-size:14px}canvas{aspect-ratio:1/1}}
+</style>
+<style>canvas{aspect-ratio:5/3!important;margin:6px 0}article{margin:10px 0;padding:14px}.person{font-size:14px;overflow-wrap:anywhere}.person span{font-size:28px}#chat{height:88px;overflow:auto;text-align:left;overflow-wrap:anywhere;margin:8px}#msg{color:#bd382c}input{flex:1;width:100%}#roster{font-size:13px;overflow-wrap:anywhere;line-height:2}#board{margin:8px 0}.grid{gap:6px}button{font-size:15px}</style>
+<main><header>🎨 涂鸦派对 <button onclick="rules.showModal()">玩法说明</button></header><div id=msg></div><section id=app></section></main>
+<dialog id=rules>分享房号给朋友，2～8 人轮流作画。每人 60 秒，不能写字或拼音。第一个猜中得 2 分，画手得 1 分。每人画一次，最高分获胜。房主需保持页面在前台，游戏中掉线无法补位。<br><button onclick="rules.close()">明白了</button></dialog>
+<script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'"></script>
+<script>
+const $=s=>document.getElementById(s),A=$('app'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),icons=[...'🐱🐶🐸🐰🐼🐥🐻🐨'],palette=['#242333','#f54848','#ffad12','#23ad74','#3683ef','#9955de','#ffffff']
+let session=JSON.parse(sessionStorage.party||'null'),state,view='',busy=false,queue=[],rev=-1,offset=0,ctx,ink=0,active=null,points=[],fresh=false
+function home(){
+view='';state=null;session=null;sessionStorage.removeItem('party');queue=[];rev=-1;offset=0
+A.innerHTML=`<svg viewBox="0 0 550 158" stroke="#242333" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#ffcf36" d="M52 29l6 17 17 5-17 6-6 18-6-18-16-6 16-5Z"/><path stroke="#fa7557" d="M100 105q62 30 157 10t176 1" fill="none" stroke-width="9"/>
+${[...'你画我猜'].map((x,i)=>'<text font-family="sans-serif" font-weight="1000" font-size="82" fill="'+['#ffcd37','#ff866b','#8cd9ff','#b99afa'][i]+'" transform="translate('+(100+i*86)+' '+(i%2?99:106)+') rotate('+(i%2?5:-6)+')">'+x+'</text>').join('')}
+<g transform="rotate(32 490 80)"><rect x="472" y="22" width="35" height="90" rx="8" fill="#ffcf36"/><path fill="#ffa1ac" d="M472 45V30q0-8 8-8h19q8 0 8 8v15Z"/><path fill="#ffe2bb" d="M472 111l18 32 17-32Z"/><path d="M485 133h10l-5 10Z"/><path fill="none" d="M482 69v4m15-4v4m-12 9q5 6 10 0"/></g><path stroke="#8263fc" fill="none" d="M25 105q20-25 28 0t28-3"/></svg>
+<article><h2>八人联机局</h2><p>一人一部手机 · 60 秒限时抢答</p><input id=nick maxlength=10 placeholder="你的昵称"><button class=primary onclick="send('create',{name:nick.value})">创建房间</button><p>或者加入好友的房间</p><div class=row><input id=room inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{name:nick.value,code:room.value.trim()})">加入</button></div></article>`
+room.value=location.hash.slice(1).match(/^\d{6}$/)?.[0]||''}
+let peer,server,game,my,timeout
+const prefix='oolailo-doodle8-v1-',words='长颈鹿 潜水艇 烤红薯 月亮 猫头鹰 火锅 爬山 吹泡泡 冰淇淋 摩天轮 恐龙 袋鼠 降落伞 向日葵 金字塔 过山车 独角兽 打喷嚏 抓娃娃 钓鱼 热气球 螃蟹 西瓜 仙人掌 大熊猫 喝奶茶 烤串 海盗船 洗头发 望远镜 打篮球 龙卷风 太阳镜 圣诞树 刷牙 雪人 孔雀开屏 对牛弹琴 画蛇添足 鸡飞狗跳 井底之蛙 掩耳盗铃 守株待兔 狼吞虎咽 跳绳 打伞 滑雪 机器人 章鱼 飞碟 直升机 披萨 蝴蝶 电风扇 打呼噜 骑自行车 红绿灯 旋转木马 蜘蛛网 水母'.split(' ')
+function round(g){
+ g.turn++;g.phase='play';g.end=Date.now()+60000;g.word=g.deck.pop();g.win='';g.chat=[];g.lines=[];g.rev++
+}
+function act(g,u,d){
+ let a=d.a
+ if(a==='start'&&u===g.users[0]&&g.phase!=='play'&&g.phase!=='show'&&g.users.length>=2){
+ g.users.forEach(x=>x.score=0);g.turn=-1;g.deck=words.slice().sort(()=>Math.random()-.5);round(g);return}
+ if(g.phase!=='play'||d.turn!==g.turn||Date.now()>=g.end)return
+ let painter=g.users[g.turn]
+ if(u!==painter){
+ if(a!=='guess'||typeof d.text!=='string'||Date.now()-u.last<400)return
+ let text=d.text.trim().slice(0,40);if(!text)return;u.last=Date.now()
+ if(text.replace(/\s/g,'')!==g.word){g.chat.push([u.name,text]);g.chat=g.chat.slice(-16);return}
+ u.score+=2;painter.score++;g.win=u.name
+ }else if(a==='ink'){
+ let v=d.v
+ if(!Array.isArray(v)||v.length<4||v.length>300||v.length%2||!v.every(x=>Number.isInteger(x)&&x>=0&&x<=1000)||v[0]>6||![4,10,20,40].includes(v[1])||g.lines.length>=1600)return
+ g.lines.push({v,new:!!d.new});return
+ }else if(a==='undo'||a==='clear'){
+ if(a==='clear')g.lines=[];else while(g.lines.length&&!g.lines.pop().new){}
+ g.rev++;return
+ }else if(a!=='pass')return
+ g.phase='show';g.end=Date.now()+5000
+}
+function snapshot(g,u){
+ let players=g.users.map(x=>[x.name,x.score,!x.off]),me=g.users.indexOf(u)
+ let lines=g.lines.slice(u.rev===g.rev?u.offset:0).map(x=>x.v)
+ u.rev=g.rev;u.offset=g.lines.length
+ return {players,me,host:me===0,code:g.code,turn:g.turn,phase:g.phase,chat:g.chat,win:g.win,rev:g.rev,lines,length:g.word.length,word:g.phase==='play'&&me!==g.turn?'':g.word,left:Math.max(0,Math.ceil((g.end-Date.now())/1000))}
+}
+function tick(){
+ let g=game;if(!g)return
+ if(Date.now()>=g.end){
+ if(g.phase==='play'){g.phase='show';g.end=Date.now()+5000}
+ else if(g.phase==='show'){if(g.turn+1===g.users.length)g.phase='done';else round(g)}
+ }
+ g.users.forEach(u=>{if(u.off)return;let s=snapshot(g,u);if(u===my)render(s);else if(u.c.open)u.c.send(s)})
+ if(g.phase==='done')g.users=g.users.filter(x=>!x.off)
+}
+function reset(m=''){
+ clearTimeout(timeout);let old=peer;peer=server=game=my=null;old?.destroy();home();$('msg').textContent=m
+}
+function hostConnection(c){
+ let u
+ c.on('data',d=>{
+ if(!game||!d||typeof d!=='object')return
+ if(!u){
+ let n=typeof d.name==='string'?d.name.trim().slice(0,10):''
+ let error=!n?'请输入昵称':game.users.length>=8?'房间已满':game.users.some(x=>x.name===n)?'昵称重复':!['wait','done'].includes(game.phase)?'游戏已开始':''
+ if(error){c.send({error});return}
+ u={name:n,c,score:0,last:0};game.users.push(u)
+ }else act(game,u,d)
+ tick()
+ })
+ c.on('close',()=>{if(!game||!u)return;u.off=true;if(['wait','done'].includes(game.phase))game.users=game.users.filter(x=>x!==u);tick()})
+}
+function send(a,d={}){
+ if(a==='leave'){location.hash='';reset();return}
+ if(game){act(game,my,{...d,a,turn:game.turn});tick();return}
+ if(server?.open){server.send({...d,a,turn:state?.turn});return}
+ if(peer||!['create','join'].includes(a))return
+ let n=d.name.trim().slice(0,10),host=a==='create',code=host?String(100000+Math.floor(Math.random()*900000)):d.code
+ if(!n||!/^\d{6}$/.test(code)){$('msg').textContent='请填写昵称，加入时还需六位房号';return}
+ if(!window.Peer){$('msg').textContent='联机组件加载失败，请刷新页面';return}
+ $('msg').textContent='正在连接…'
+ let p=peer=new Peer(host?prefix+code:undefined,{secure:true})
+ timeout=setTimeout(()=>reset('连接超时，请检查网络和房号'),20000)
+ p.on('error',e=>{if(p!==peer)return;if(game||state){$('msg').textContent='连接异常，请检查网络';return}reset('连接失败，请检查房号或重试 · '+e.type)})
+ p.on('open',()=>{
+ if(p!==peer||game||server)return
+ if(host){
+ clearTimeout(timeout);$('msg').textContent='房主请保持页面在前台，关闭页面将结束房间'
+ my={name:n,score:0,last:0};game={users:[my],code,turn:-1,rev:0,lines:[],chat:[],word:'',phase:'wait',win:'',end:0}
+ p.on('connection',hostConnection);tick()
+ }else{
+ let c=server=p.connect(prefix+code,{reliable:true})
+ c.on('open',()=>c.send({name:n}))
+ c.on('data',s=>{if(peer!==p)return;clearTimeout(timeout);if(s.error)return reset(s.error);$('msg').textContent='';state=s;render(s)})
+ c.on('close',()=>{if(peer===p)reset('与房主的连接已断开')})
+ }
+ })
+}
+home();setInterval(tick,600)
+function render(s){
+ let p=s.players,artist=s.turn===s.me,k=s.phase+s.turn,changed=k!==view
+ if(changed){view=k;active=null;points=[];rev=-1;offset=0}
+ if(['wait','done'].includes(s.phase)){
+ let sig=JSON.stringify([p,s.host]);if(!changed&&A.dataset.sig===sig)return;A.dataset.sig=sig;let done=s.phase=='done',max=Math.max(...p.map(x=>x[1]))
+ A.innerHTML=`<article><h2>房间 ${s.code} · ${p.length}/8</h2><p>${done?'🏆 '+p.filter(x=>x[1]===max).map(x=>esc(x[0])).join('、')+' 获胜':'将下方网址发给好友，输入昵称后加入'}</p><input readonly onclick="this.select()" value="${location.origin}${location.pathname}#${s.code}"><div class=grid>${icons.map((x,i)=>'<div class=person style="background:'+(i===s.me?'#ffdf78':'#f1ecff')+'"><span>'+x+'</span>'+(p[i]?esc(p[i][0])+(p[i][2]?'':' · 离线')+(done?'<br>'+p[i][1]+' 分':''):'空位')+'</div>').join('')}</div><button onclick="send('leave')">离开房间</button>${s.host?'<button class=primary onclick="send(\'start\')">'+(done?'再来一局':'开始游戏')+'</button>':'<p>等待房主开始</p>'}</article>`
+ return}
+ if(changed){
+ A.innerHTML=`<article><div class=row><b id=label></b><strong id=time></strong></div><canvas width=1000 height=600 id=pad></canvas><div id=control></div><div id=chat></div><div id=roster></div></article>`
+ ctx=pad.getContext('2d')
+ if(s.phase=='show')control.innerHTML='<h2>答案 · '+esc(s.word)+'</h2>'+(s.win?esc(s.win)+' 猜中了！':'本轮无人猜中')
+ else if(artist)setupPad()
+ else control.innerHTML='<form class=row onsubmit="event.preventDefault();if(answer.value.trim())send(\'guess\',{text:answer.value});answer.value=\'\'"><input id=answer autocomplete=off maxlength=40 placeholder="猜猜画的是什么？"><button>发送</button></form>'
+ }
+ $('time').textContent=s.left+' 秒'
+ $('label').textContent=(s.turn+1)+'/'+p.length+' · '+(s.phase=='show'?'本轮结束':artist?'你画｜'+s.word:p[s.turn][0]+' 在画 · '+s.length+' 个字')
+ if(rev!==s.rev){rev=s.rev;offset=0;ctx.clearRect(0,0,1000,600)}
+ s.lines.forEach(paint);offset+=s.lines.length
+ $('roster').innerHTML=p.map(([n,v],i)=>icons[i]+esc(n)+' '+v+'分').join('　')
+ let html=s.chat.map(([n,m])=>esc(n)+' · '+esc(m)).join('<br>')
+ if(chat.innerHTML!==html){chat.innerHTML=html;chat.scrollTop=chat.scrollHeight}
+}
+function paint([c,w,x,y,...v]){ctx.lineWidth=w;ctx.lineJoin=ctx.lineCap='round';ctx.strokeStyle=palette[c];ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.01,y);for(let i=0;i<v.length;i+=2)ctx.lineTo(v[i],v[i+1]);ctx.stroke()}
+function flush(){if(points.length>=4||fresh&&points.length){send('ink',{new:fresh,v:[ink,ink===6?40:+$('widthSel').value,...points]});fresh=false;points=points.slice(-2)}}
+function setupPad(){
+ ink=0;control.innerHTML=`<div class=tools>${palette.map((c,i)=>`<button class="dot ${i?'':'on'}" style="background:${c}" onclick="document.querySelector('.on').classList.remove('on');this.classList.add('on');ink=${i}">${i===6?'擦':''}</button>`).join('')}<select id=widthSel><option value=4>细</option><option selected value=10>中</option><option value=20>粗</option></select><button onclick="send('undo')">撤销</button><button onclick="send('clear')">清空</button><button onclick="send('pass')">跳过</button></div>`
+ let c=$('pad')
+ function add(e){let b=c.getBoundingClientRect();points.push(...[1000*(e.clientX-b.left)/b.width,600*(e.clientY-b.top)/b.height].map(x=>Math.max(0,Math.min(1000,Math.round(x)))));paint([ink,ink===6?40:+widthSel.value,...points.slice(-4)]);if(points.length>=250)flush()}
+ c.onpointerdown=e=>{if(active!==null)return;active=e.pointerId;c.setPointerCapture(active);points=[];fresh=true;add(e)}
+ c.onpointermove=e=>{if(active===e.pointerId)add(e)}
+ c.onlostpointercapture=e=>{if(active===e.pointerId){flush();points=[];active=null}}
+}
+
+setInterval(()=>{if(active!==null)flush()},100);
+</script></html>
