@@ -3,7 +3,28 @@
 *{box-sizing:border-box}body{margin:0;color:#242333;background-color:#fff9e9;background-image:radial-gradient(#decfb5 1px,transparent 1px);background-size:20px 20px;font:16px system-ui,sans-serif;text-align:center}main{max-width:840px;margin:auto;padding:18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}button,input,select{font:inherit;font-weight:750;color:inherit;border:2px solid #242333;border-radius:14px;background:white;padding:10px;min-width:0}button{cursor:pointer;box-shadow:2px 3px #242333}button:active{transform:translateY(2px);box-shadow:none}header{font-weight:900}header button{font-size:14px;border-radius:30px}article{background:#fffefa;border:3px solid;border-radius:26px;padding:clamp(14px,3vw,30px);box-shadow:5px 6px #242333;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.person{border:2px solid;border-radius:17px;padding:10px 3px;min-width:0;overflow:hidden;font-weight:bold}.person span{display:block;font-size:40px}.person input{background:transparent;border:none;text-align:center;width:100%;padding:5px 0;border-radius:6px}.person input:focus{background:white}.primary{background:#ffcf36;width:100%;font-size:21px;padding:14px;margin-top:18px}p{color:#645e70;font-size:14px}h2{margin:5px 0}svg{width:100%;max-width:560px;display:block;margin:10px auto -8px}canvas{background:white;width:100%;border-radius:14px;border:2px solid;touch-action:none;margin:12px 0}.tools{display:flex;gap:9px;flex-wrap:wrap;justify-content:center;align-items:center}.tools button{padding:6px;box-shadow:none}.dot{width:29px;height:29px;border-radius:50%}.on{outline:3px solid #8263fc;outline-offset:2px}dialog{max-width:min(420px,90vw);border:3px solid;border-radius:20px;color:inherit;line-height:1.9}dialog::backdrop{background:#24233388}strong{color:#7544cc}#secret{letter-spacing:4px;font-size:34px;padding:25px 0;background:#fff1bd;border-radius:16px;margin:20px 0}b{overflow-wrap:anywhere}@media(max-width:540px){main{padding:12px}.grid{gap:7px}.person span{font-size:31px}.person{font-size:14px}select{padding:7px}article{margin:14px 0}.row{font-size:14px}canvas{aspect-ratio:1/1}}
 </style>
 <style>canvas{aspect-ratio:5/3!important;margin:6px 0}article{margin:10px 0;padding:14px}.person{font-size:14px;overflow-wrap:anywhere}.person span{font-size:28px}#chat{height:88px;overflow:auto;text-align:left;overflow-wrap:anywhere;margin:8px}#msg{color:#bd382c}input{flex:1;width:100%}#roster{font-size:13px;overflow-wrap:anywhere;line-height:2}#board{margin:8px 0}.grid{gap:6px}button{font-size:15px;touch-action:manipulation}button:active{filter:brightness(.85)}input{font-size:16px}</style>
-<main><header>🎨 涂鸦派对 <button onclick="rules.showModal()">玩法说明</button></header><div id=msg></div><section id=app></section></main>
+<style>
+#pad{display:block;border:0;outline:2px solid #242333;-webkit-touch-callout:none;user-select:none}
+@media(max-width:600px) and (orientation:portrait){
+main:has(.match){padding:5px}.match{padding:6px;box-shadow:none}.sheet{margin:10px 0}
+}
+@media(orientation:landscape) and (max-height:600px),(orientation:landscape) and (pointer:coarse){
+main:has(.match){max-width:none;padding:0}
+main:has(.match)>header,main:has(.match)>#msg{display:none}
+.match{display:grid;grid-template-columns:minmax(0,1fr) clamp(175px,25vw,300px);grid-template-rows:1fr;height:100vh;height:100dvh;gap:10px;margin:0;padding:6px;border:0;background:transparent;box-shadow:none}
+.match>.row,.match>aside{grid-column:2;grid-row:1;min-width:0}
+.match>.row{align-self:start;font-size:13px;height:34px;line-height:16px;overflow-wrap:anywhere}
+#time{white-space:nowrap}
+.sheet{grid-column:1;grid-row:1;min-height:0;min-width:0;display:grid;place-items:center;container-type:size}
+#pad{width:min(100%,166.6667cqh);height:auto;margin:0;border-radius:8px}
+.match>aside{margin-top:38px;min-height:0;overflow:auto;overscroll-behavior:contain;background:#fffefa;border-radius:12px;padding:6px}
+#control{position:sticky;top:-6px;background:#fffefa;padding:6px 0;z-index:1}
+.tools{gap:7px}.tools button,.tools select,form button{font-size:13px;padding:6px 5px;min-height:32px}.tools .dot{width:32px}
+#chat{height:auto;max-height:28dvh;margin:5px;font-size:14px}#chat:empty{display:none}
+#roster{font-size:12px;line-height:1.7;border-top:1px dashed #ccc;padding-top:5px}
+#answer{padding:7px 4px}.match h2{font-size:18px}
+}
+</style><main><header>🎨 涂鸦派对 <button onclick="rules.showModal()">玩法说明</button></header><div id=msg></div><section id=app></section></main>
 <dialog id=rules>分享房号给朋友，2～12 人轮流作画。每人 60 秒，不能写字或拼音。第一个猜中得 2 分，画手得 1 分。每人画一次，最高分获胜。房主需保持页面在前台，游戏中掉线无法补位。<br><button onclick="rules.close()">明白了</button></dialog>
 <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'"></script>
 <script>
@@ -15,7 +36,7 @@ A.innerHTML=`<svg viewBox="0 0 550 158" stroke="#242333" stroke-width="4" stroke
 <path fill="#ffcf36" d="M52 29l6 17 17 5-17 6-6 18-6-18-16-6 16-5Z"/><path stroke="#fa7557" d="M100 105q62 30 157 10t176 1" fill="none" stroke-width="9"/>
 ${[...'你画我猜'].map((x,i)=>'<text font-family="sans-serif" font-weight="1000" font-size="82" fill="'+['#ffcd37','#ff866b','#8cd9ff','#b99afa'][i]+'" transform="translate('+(100+i*86)+' '+(i%2?99:106)+') rotate('+(i%2?5:-6)+')">'+x+'</text>').join('')}
 <g transform="rotate(32 490 80)"><rect x="472" y="22" width="35" height="90" rx="8" fill="#ffcf36"/><path fill="#ffa1ac" d="M472 45V30q0-8 8-8h19q8 0 8 8v15Z"/><path fill="#ffe2bb" d="M472 111l18 32 17-32Z"/><path d="M485 133h10l-5 10Z"/><path fill="none" d="M482 69v4m15-4v4m-12 9q5 6 10 0"/></g><path stroke="#8263fc" fill="none" d="M25 105q20-25 28 0t28-3"/></svg>
-<article><h2>12 人联机局</h2><p>一人一部手机 · 60 秒限时抢答</p><input id=nick maxlength=10 placeholder="你的昵称"><button class=primary onclick="send('create',{name:nick.value})">创建房间</button><p>或者加入好友的房间</p><div class=row><input id=room inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{name:nick.value,code:room.value.trim()})">加入</button></div></article>`
+<article><h2>12 人联机局</h2><p>每轮 60 秒 · 开局后横放手机可放大画布</p><input id=nick maxlength=10 placeholder="你的昵称"><button class=primary onclick="send('create',{name:nick.value})">创建房间</button><p>或者加入好友的房间</p><div class=row><input id=room inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{name:nick.value,code:room.value.trim()})">加入</button></div></article>`
 room.value=location.hash.slice(1).match(/^\d{6}$/)?.[0]||''}
 let peer,server,game,my,timeout
 const prefix='oolailo-doodle12-v2-',words='长颈鹿 潜水艇 烤红薯 月亮 猫头鹰 火锅 爬山 吹泡泡 冰淇淋 摩天轮 恐龙 袋鼠 降落伞 向日葵 金字塔 过山车 独角兽 打喷嚏 抓娃娃 钓鱼 热气球 螃蟹 西瓜 仙人掌 大熊猫 喝奶茶 烤串 海盗船 洗头发 望远镜 打篮球 龙卷风 太阳镜 圣诞树 刷牙 雪人 孔雀开屏 对牛弹琴 画蛇添足 鸡飞狗跳 井底之蛙 掩耳盗铃 守株待兔 狼吞虎咽 跳绳 打伞 滑雪 机器人 章鱼 飞碟 直升机 披萨 蝴蝶 电风扇 打呼噜 骑自行车 红绿灯 旋转木马 蜘蛛网 水母'.split(' ')
@@ -120,7 +141,7 @@ function render(s){
  A.innerHTML=`<article><h2>房间 ${s.code} · ${p.length}/12</h2><p>${done?'🏆 '+p.filter(x=>x[1]===max).map(x=>esc(x[0])).join('、')+' 获胜':'将下方网址发给好友，输入昵称后加入'}</p><input readonly onclick="this.select()" value="${location.origin}${location.pathname}#${s.code}"><div class=grid>${icons.map((x,i)=>'<div class=person style="background:'+(i===s.me?'#ffdf78':'#f1ecff')+'"><span>'+x+'</span>'+(p[i]?esc(p[i][0])+(p[i][2]?'':' · 离线')+(done?'<br>'+p[i][1]+' 分':''):'空位')+'</div>').join('')}</div><button onclick="send('leave')">离开房间</button>${s.host?'<button class=primary onclick="send(\'start\')">'+(done?'再来一局':'开始游戏')+'</button>':'<p>等待房主开始</p>'}</article>`
  return}
  if(changed){
- A.innerHTML=`<article><div class=row><b id=label></b><strong id=time></strong></div><canvas width=1000 height=600 id=pad></canvas><div id=control></div><div id=chat></div><div id=roster></div></article>`
+ A.innerHTML=`<article class=match><div class=row><b id=label></b><strong id=time></strong></div><div class=sheet><canvas width=1000 height=600 id=pad></canvas></div><aside><div id=control></div><div id=chat></div><div id=roster></div></aside></article>`
  ctx=pad.getContext('2d')
  if(s.phase=='show')control.innerHTML='<h2>答案 · '+esc(s.word)+'</h2>'+(s.win?esc(s.win)+' 猜中了！':'本轮无人猜中')
  else if(artist)setupPad()
