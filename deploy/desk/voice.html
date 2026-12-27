@@ -1,0 +1,105 @@
+<style>
+#config{width:min(94vw,600px);max-height:86dvh;padding:0 15px 15px;text-align:left;overscroll-behavior:contain}
+#config .top{position:sticky;top:0;background:#fff;padding:12px 0;z-index:2}
+#config h3{margin:0}#config details{padding:10px 0;border-top:1px solid #e7e1f4}#config summary{cursor:pointer;font-weight:800;color:#5236a7}
+#config .bank{margin:8px 0}#config .bank>div:not(.chips){padding:3px 0}
+#voicebar{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:6px auto;font-size:13px}
+#voicebar[hidden]{display:none}#voicebar button,.mini{padding:6px 10px;font-size:14px;box-shadow:1px 2px #242333}#mic.live{background:#9deec4}
+#vstate{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:520px){header{flex-wrap:wrap;font-size:15px}header button{padding:7px;font-size:13px}}
+@media(orientation:landscape) and (max-height:600px){.match #voicebar{margin:4px auto}.match #voicebar button{font-size:12px;padding:5px}}
+</style>
+<dialog id="config"><div class="row top"><h3>房间设置</h3><button class=primary onclick="this.closest('dialog').close()">完成</button></div><small id="configNote"></small><div id="times"></div><div id="mix"></div><details id="bankDetails"><summary id="bankTitle">题库</summary><div id="pick"></div></details><details><summary>机器人和互动</summary><div id="robots"></div></details><small id="settingError"></small></dialog>
+<div id="voicebar" hidden><button id="joinV" onclick="joinVoice()">🎧 加入语音</button><span id="vstate"></span><button id="mic" hidden onclick="toggleMic()">开麦</button><button id="exitV" hidden onclick="stopVoice()">退出语音</button></div>
+<script>
+function settingView(s){
+ const fill=(id,str)=>{let el=$(id);if(el._content!==str){el.innerHTML=str;el._content=str}}
+ $('configNote').textContent=s.host?'修改后自动保存，开局前可调整。':'仅房主可修改设置。'
+ fill('times',settings(s));fill('mix',difficultyPanel(s));fill('pick',picker(s));fill('robots',robot(s)+spice(s))
+ $('bankTitle').textContent='题库 · 已选 '+s.cats.length+' 类'
+}
+let audio=null,sock=null,source=null,voiceTimer,stream=null,encoder=null,joined=false,ahead={},speaking={},generation=0
+function voiceView(s){
+ const bar=$('voicebar'),target=document.querySelector('.match aside')||document.querySelector('main')
+ if(bar.parentNode!==target){
+  if(target.tagName==='MAIN')target.insertBefore(bar,$('app'));else target.insertBefore(bar,$('quick'))
+ }
+ bar.hidden=false
+ if(joined){
+ const names=s.players.filter(u=>speaking[u[3]]>Date.now()).map(u=>u[0])
+ $('vstate').textContent=names.length?names.join('、')+' 在说话':(s.voices||1)+' 人在线'
+ }
+}
+function muteVoice(){
+ generation++
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ if(source)source.disconnect();if(encoder)encoder.disconnect()
+ source=encoder=null
+ $('mic').className='';$('mic').textContent='开麦';$('mic').disabled=false
+}
+function stopVoice(msg=''){
+ muteVoice();joined=false;clearInterval(voiceTimer);ahead={};speaking={}
+ if(sock){sock.onclose=null;sock.close();sock=null}
+ if(audio){audio.close().catch(()=>{});audio=null}
+ $('mic').hidden=$('exitV').hidden=true;$('joinV').hidden=false;$('joinV').disabled=false;$('vstate').textContent=msg
+}
+function joinVoice(){
+ if(sock||!session)return
+ try{
+ audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume()
+ $('joinV').disabled=true;$('vstate').textContent='连接中…'
+ const ws=sock=new WebSocket('wss://'+location.host+'/voice');ws.binaryType='arraybuffer'
+ ws.onopen=()=>{if(ws===sock)ws.send(JSON.stringify({code:session.code,key:session.key}))}
+ ws.onclose=()=>{if(ws===sock)stopVoice('已断开，点按重连')}
+ ws.onmessage=e=>{
+ if(ws!==sock)return
+ if(e.data==='joined'){
+ joined=true;$('joinV').hidden=true;$('mic').hidden=$('exitV').hidden=false
+ $('vstate').textContent='已加入 · 静音'
+ voiceTimer=setInterval(()=>{if(ws.readyState===1)ws.send(new Uint8Array(1))},3000);return
+ }
+ const a=new Uint8Array(e.data);if(a.length!==641)return
+ const who=a[0],buf=audio.createBuffer(1,640,8000),y=buf.getChannelData(0)
+ for(let i=0;i<640;i++){let u=255-a[i+1],z=(((u&15)*8+132)<<((u>>4)&7))-132;y[i]=(u&128?-z:z)/32768}
+ const node=audio.createBufferSource();node.buffer=buf;node.connect(audio.destination)
+ let t=ahead[who]||0;if(t<audio.currentTime)t=audio.currentTime+.08
+ if(t>audio.currentTime+.45)return
+ node.start(t);ahead[who]=t+.08;speaking[who]=Date.now()+950
+ }
+ }catch(e){stopVoice('当前浏览器无法连接语音')}
+}
+function packAudio(samples,rate){
+ let bytes=new Uint8Array(640),peak=0
+ for(let i=0;i<640;i++){
+ let a=Math.floor(i*rate/8000),b=Math.floor((i+1)*rate/8000),s=0
+ for(let j=a;j<b;j++)s+=samples[j]
+ let x=s/(b-a);peak=Math.max(peak,Math.abs(x))
+ let v=Math.min(32635,Math.round(Math.abs(x)*32768))+132,e=Math.max(0,Math.floor(Math.log2(v))-7)
+ bytes[i]=255-((x<0?128:0)|(e<<4)|((v>>(e+3))&15))
+ }
+ return peak>.012?bytes:null
+}
+async function toggleMic(){
+ if(stream)return muteVoice()
+ if(!joined)return
+ let gen=++generation;$('mic').disabled=true
+ try{
+ await audio.resume()
+ const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+ if(gen!==generation||!joined){st.getTracks().forEach(t=>t.stop());return}
+ stream=st;st.getAudioTracks()[0].onended=()=>{if(stream===st)muteVoice()}
+ source=audio.createMediaStreamSource(stream)
+ const rate=audio.sampleRate;let data=[],n=Math.round(rate*.08)
+ encoder=audio.createScriptProcessor(2048,1,1)
+ encoder.onaudioprocess=e=>{
+ if(stream!==st||!sock||sock.readyState!==1)return
+ data.push(...e.inputBuffer.getChannelData(0))
+ while(data.length>=n){let b=packAudio(data.splice(0,n),rate);if(b&&sock.bufferedAmount<2560)sock.send(b)}
+ }
+ source.connect(encoder);encoder.connect(audio.destination)
+ $('mic').className='live';$('mic').textContent='静音';$('mic').disabled=false
+ }catch(e){if(gen===generation){muteVoice();alert('无法使用麦克风，请允许浏览器访问麦克风后再试。')}}
+}
+window.addEventListener('pagehide',()=>stopVoice())
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)muteVoice()})
+</script>

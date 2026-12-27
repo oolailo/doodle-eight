@@ -1,0 +1,39 @@
+<style>
+.fb{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:center;margin:6px auto;color:#5c467e;font-size:13px}
+.fb button,#reviewLast{font-size:13px;padding:5px 9px;min-height:32px;border:1.5px solid #433963;background:#f4efff;box-shadow:none;border-radius:13px}
+.fb button:first-of-type{background:#dbf7e9}
+#previous{width:min(90vw,420px);padding:18px;max-height:80dvh;overflow:auto;color:#272039}
+#previous section{padding:10px 0;border-top:1px dashed #c9bcdf}
+</style>
+<dialog id="previous"><button onclick="this.closest('dialog').close()">关闭</button><h3>已揭晓的题目</h3><div id="past"></div></dialog>
+<script>
+let lastRoom='',oldWords=[],sentTags={}
+function feedbackButtons(s){
+ return '<div class="fb" data-fb="'+s.picture+'">'+feedbackInner(s.picture)+'</div>'
+}
+function feedbackInner(pic){
+ return sentTags[pic]?'已评价 · '+sentTags[pic]:'评价题目 '+['好题','分类异常','太难','太简单','题目不好'].map(t=>'<button onclick="rateWord(this)" type="button">'+t+'</button>').join('')
+}
+function feedbackState(s){
+ if(s.key!==lastRoom){lastRoom=s.key;oldWords=[];sentTags={}}
+ if(s.phase==='show'&&!oldWords.some(x=>x.picture===s.picture)){
+ oldWords.unshift({picture:s.picture,word:s.word,category:s.category});oldWords.length=Math.min(oldWords.length,120)
+ }
+ let b=document.getElementById('reviewLast')
+ if(!b){b=document.createElement('button');b.id='reviewLast';b.textContent='题目反馈';b.onclick=()=>{
+ document.getElementById('past').innerHTML=oldWords.map(x=>'<section><b>'+esc(x.word)+'</b> · '+esc(x.category)+feedbackButtons(x)+'</section>').join('')
+ document.getElementById('previous').showModal()
+ };document.querySelector('header').appendChild(b)}
+ b.hidden=!oldWords.length
+}
+async function rateWord(btn){
+ let box=btn.closest('.fb'),picture=box.dataset.fb,tag=btn.textContent
+ box.textContent='提交中…'
+ try{
+ const r=await (await fetch('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...session,picture,tag})})).json()
+ if(!r.tag)throw Error(r.error||'请稍后再试')
+ sentTags[picture]=r.tag
+ document.querySelectorAll('[data-fb="'+picture+'"]').forEach(b=>b.innerHTML=feedbackInner(picture))
+ }catch(e){box.innerHTML=feedbackInner(picture);box.prepend(e.message+' ')}
+}
+</script>
