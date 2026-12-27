@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS queue(id INTEGER PRIMARY KEY,src TEXT,w TEXT,c TEXT,h
 CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY,ts INT,action TEXT,word TEXT,who TEXT);
 CREATE TABLE IF NOT EXISTS receipts(id TEXT PRIMARY KEY,ts INT,result TEXT);
 """)
+with db:
+ if 'nickname' not in {r['name'] for r in db.execute('pragma table_info(players)')}:
+  db.execute('alter table players add column nickname text collate nocase')
+ db.execute('update players set nickname=name where nickname is null')
+ db.execute('create unique index if not exists player_nickname on players(nickname collate nocase)')
 for table,column in [('players','created'),('players','last_login'),('players','disabled'),('votes','submitted')]:
  if column not in {r['name'] for r in db.execute(f'pragma table_info({table})')}:
   db.execute(f'alter table {table} add column {column} integer not null default 0')
@@ -52,23 +57,31 @@ def clean(d,k,n):
  require(0<len(s)<=n and not re.search(r'[\x00-\x1f]',s),'请检查输入长度和格式')
  return s
 def norm(s):return ''.join(x for x in unicodedata.normalize('NFKC',s).casefold() if x.isalnum())
+def check_nickname(value,owner=None):
+ nickname=value.strip() if isinstance(value,str) else ''
+ require(re.fullmatch(r'[a-zA-Z0-9_\u4e00-\u9fff]{2,10}',nickname),'昵称需为 2–10 位汉字、字母、数字或下划线')
+ existing=one('select name from players where nickname=?',nickname)
+ require(not existing or existing['name']==owner,'昵称已被使用，请换一个')
+ return nickname
+
 def player_login(d):
  name=d['name']
  password=d['password']
- require(re.fullmatch(r'[a-zA-Z0-9_\u4e00-\u9fff]{2,10}',name),'用户名需为 2–10 位汉字、字母、数字或下划线')
+ require(re.fullmatch(r'[a-zA-Z0-9_\u4e00-\u9fff]{2,10}',name),'账号名需为 2–10 位汉字、字母、数字或下划线')
  require(8<=len(password)<=128 and password.strip(),'密码需为 8–128 个字符')
  row=one('select * from players where name=?',name)
  salt=row['salt'] if row else secrets.token_bytes(16)
  verifier=hashlib.scrypt(password.encode(),salt=salt,n=32768,r=8,p=3,maxmem=64*1024*1024)
  if d['op']=='player_register':
-  require(not row,'用户名已被注册')
+  require(not row,'账号名已被注册')
   now=int(time.time())
-  run('insert into players(name,salt,verifier,created,last_login) values(?,?,?,?,?)',name,salt,verifier,now,now)
-  return {'name':name}
- require(row and secrets.compare_digest(row['verifier'],verifier),'用户名或密码错误')
+  nickname=check_nickname(d.get('nickname',name))
+  run('insert into players(name,salt,verifier,created,last_login,nickname) values(?,?,?,?,?,?)',name,salt,verifier,now,now,nickname)
+  return {'name':name,'nickname':nickname}
+ require(row and secrets.compare_digest(row['verifier'],verifier),'账号名或密码错误')
  require(not row['disabled'],'账号已停用，请联系管理员')
  run('update players set last_login=? where name=?',int(time.time()),name)
- return {'name':row['name']}
+ return {'name':row['name'],'nickname':row['nickname']}
 
 def player_stats(name):
  return dict(one("""select count(*) games,coalesce(sum(rounds),0) rounds,
@@ -84,6 +97,11 @@ def request(d):
  if op=='player_stats':
   return player_stats(d['name'])
  if op in ('player_register','player_login'):return player_login(d)
+ if op=='player_rename':
+  name=d['name']
+  nickname=check_nickname(d.get('nickname'),name)
+  require(run('update players set nickname=? where name=? and disabled=0',nickname,name).rowcount,'账号不可用')
+  return dict(name=name,nickname=nickname)
  if op=='round':
   run('insert or ignore into rounds values(?,?,?)',d['pic'],d['word'],d['hit'])
   return {'ok':True}
@@ -122,8 +140,8 @@ def request(d):
   summary=[one('select count(*) from '+s)[0] for s in ['words where paused=0',"queue where status in ('待审','存疑')",'votes where closed=0','rounds','words where paused=1']]
   summary.append(one('select count(*) from players')[0])
   if tab=='players':
-   sql='select name,created,last_login,disabled from players where instr(lower(name),lower(?))>0'
-   args=[q[1:-1]]
+   sql='select name,nickname,created,last_login,disabled from players where (instr(lower(name),lower(?))>0 or instr(lower(nickname),lower(?))>0)'
+   args=[q[1:-1]]*2
    order='last_login desc,name'
    if d.get('status') in ('启用','停用'):sql+=' and disabled=?';args.append(int(d['status']=='停用'))
   elif tab=='feedback':

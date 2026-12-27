@@ -59,14 +59,17 @@ async function pump(){
   }catch(e){
    if(q.a==='leave'||queue.some(x=>x.a==='leave')){location.hash='';home()}
    else if(session)disconnected()
-   else $('msg').textContent='未能连接服务器，请检查网络后重试'
+   else{
+    if(q.a==='resume')home()
+    $('msg').textContent='未能连接服务器，请检查网络后重试'
+   }
    return
   }
   if($('config').open)$('settingError').textContent=s.error||''
   if(s.error){
    if(q.a==='ink'){rev=-1;offset=0;active=null;points=[]}
    if(s.error.includes('过期')){queue=[];rev=-1;offset=0}
-   if(s.error.includes('失效')||q.a==='poll')home()
+   if(s.error.includes('失效')||q.a==='poll'||q.a==='resume')home()
    $('msg').textContent=s.error
    return
   }

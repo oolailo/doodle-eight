@@ -11,6 +11,11 @@ def test_player():
   (root/'game.py').write_text(release['game'],encoding='utf8')
   for js in re.findall(r'<script>(.*?)</script>',release['html'],re.S):
    subprocess.run(['node','--check'],input=js.encode(),check=True)
+  import sqlite3
+  legacy=sqlite3.connect(root/'reviews.db')
+  legacy.executescript("""create table players(name text primary key collate nocase,salt blob,verifier blob);
+  insert into players values('OldUser',x'00',x'00');""")
+  legacy.close()
   worker=runpy.run_path(str(root/'reviewer.py'))
   db=worker['db']
   try:
@@ -22,8 +27,9 @@ def test_player():
    account.__globals__['enqueue']=dispatch
    def browser():
     return types.SimpleNamespace(headers={'Origin':'https://blueme-game.duckdns.org'})
-   def login(req,action,name,password='example password'):
-    result=account(req,dict(action=action,name=name,password=password))
+   assert db.execute("select nickname from players where name='OldUser'").fetchone()[0]=='OldUser'
+   def login(req,action,name,password='example password',**kw):
+    result=account(req,dict(action=action,name=name,password=password,**kw))
     req.headers['Cookie']='__Host-player='+req.player_cookie
     return result
    def rejected(fn,*args,**kw):
@@ -32,13 +38,17 @@ def test_player():
     raise AssertionError('expected rejection')
    a,b=browser(),browser()
    rejected(play,a,dict(a='create'))
-   assert login(a,'register','Alice')['name']=='Alice'
+   assert login(a,'register','Alice',nickname='小画家')['nickname']=='小画家'
+   rejected(account,browser(),dict(action='rename',nickname='小画家'))
+   rejected(account,a,dict(action='rename',nickname=' '))
+   rejected(account,a,dict(action='rename',nickname='olduser'))
    rejected(login,b,'register','alice')
    rejected(login,b,'login','Alice','wrong password')
    assert login(b,'register','Bob')['name']=='Bob'
    room=play(a,dict(a='create',name='fake'))
-   assert room['players'][0][0]=='Alice'
-   play(b,dict(a='join',code=room['code']))
+   assert room['players'][0][0]=='小画家' and 'Alice' not in json.dumps(room)
+   joined=play(b,dict(a='join',code=room['code']))
+   guest_poll=dict(code=room['code'],key=joined['key'])
    poll=dict(a='poll',code=room['code'],key=room['key'])
    rejected(play,b,poll)
    play(a,poll)
@@ -68,6 +78,8 @@ def test_player():
    import time
    for rounds in [2,1]:
     live['rounds']=rounds
+    rejected(play,a,dict(poll,a='start'))
+    play(b,dict(guest_poll,a='ready',value=True))
     play(a,dict(poll,a='start'))
     for turn in range(2*rounds):
      live.update(phase='show',until=0,win='ok')
@@ -93,7 +105,10 @@ def test_player():
    assert play(viewers[0],watch)['watchers'][3]=='Guest0'
    account(a,dict(action='logout'))
    rejected(play,a,poll)
-   assert login(a,'login','alice')['name']=='Alice'
+   assert login(a,'login','alice')['nickname']=='小画家'
+   assert account(a,dict(action='rename',name='Bob',nickname='Alice'))['name']=='Alice'
+   assert account(a,stats)['score']==12
+   assert account(b,dict(action='status'))['nickname']=='Bob'
    new=play(a,dict(a='create'))
    code=new['code']
    def move(req,seat,action,**kw):
@@ -118,20 +133,39 @@ def test_player():
    rejected(move,viewers[0],guest,'poll')
    rejected(play,viewers[0],join)
    third=play(viewers[1],join)
+   def public():
+    return {x['code']:x for x in account(viewers[2],dict(action='lobby'))['public']}
+   assert not public()[code]['playing']
+   rejected(move,b,bob,'visibility',public=False)
+   move(a,new,'visibility',public=False)
+   assert code not in public()
+   move(a,new,'visibility',public=True)
+   rejected(move,a,new,'ready',value=True)
+   move(b,bob,'ready',value=True)
+   assert public()[code]['ready']==1
+   move(b,bob,'ready',value=False)
+   move(viewers[1],third,'ready',value=True)
+   rejected(move,a,new,'start')
+   move(b,bob,'ready',value=True)
    move(a,new,'start')
+   assert public()[code]['playing']
+   rejected(move,b,bob,'ready',value=True)
+   rejected(move,a,new,'visibility',public=False)
    rejected(move,a,new,'settings',**dict(settings,ai_cutoff=0))
    active=game['rooms'][code]
    active.update(phase='show',until=0)
    game['advance'](active,time.monotonic())
    assert active['turn']==1
    after=kick(a,new,'Bob',2)
+   account(b,dict(action='rename',nickname='蓝鲸'))
+   rejected(play,b,join)
    assert after['players'][after['turn']][0]=='Guest1'
    rejected(move,b,bob,'poll')
    rejected(play,b,dict(a='watch',code=code))
    assert kick(a,new,'Guest1',3)['phase']=='wait'
    active['removed']['Bob']=0
-   play(b,join)
-   assert len(kick(a,new,'Bob',4)['players'])==1
+   assert play(b,join)['players'][1][0]=='蓝鲸'
+   assert len(kick(a,new,'蓝鲸',4)['players'])==1
    # Simulate an unchanged drawing, 20 recognition requests and a late reply.
    vision=game['process_vision']
    active.update(phase='play',turn=0,local=True,bot=dict(name='AI',solved=0,score=0),
@@ -165,7 +199,8 @@ def test_player():
    assert desk('account_state',name='Alice',disabled=True)=={'login':True}
    db.execute('insert into devices values(?,null,0,4102444800)',(hashlib.sha256(b'a'*64).hexdigest(),))
    users=desk('list',tab='players',q='ali')
-   assert users['total']==1 and set(users['rows'][0])=={'name','disabled','created','last_login','games','rounds','score','likes'}
+   assert desk('list',tab='players',q='蓝鲸')['rows'][0]['name']=='Bob'
+   assert users['total']==1 and set(users['rows'][0])=={'name','nickname','disabled','created','last_login','games','rounds','score','likes'}
    all_users={r['name']:r for r in desk('list',tab='players')['rows']}
    for req,name in [(a,'Alice'),(b,'Bob'),(viewers[0],'Guest0')]:
     assert account(req,stats).items()<=all_users[name].items()
@@ -186,6 +221,46 @@ def test_player():
    desk('pause',w='1',pause=True)
    assert desk('list',tab='words',status='停用')['total']==1
    desk('pause',w='1',pause=False)
+   # Different signed-in devices. Only an explicit takeover rotates the seat.
+   first,second,other=browser(),browser(),browser()
+   login(first,'register','Phone',nickname='小星星')
+   login(other,'register','Teammate')
+   old=play(first,dict(a='create',public=False))
+   code=old['code']
+   assert code not in public()
+   teammate=play(other,dict(a='join',code=code))
+   move(other,teammate,'ready',value=True)
+   move(first,old,'start')
+   playing=game['rooms'][code]
+   playing.update(phase='play',until=time.monotonic()+60,hint_at=time.monotonic()+40,
+                  lines=[[[0,4,20,20]]],total=4)
+   playing['players'][old['key']]['score']=17
+   playing['players'][old['key']]['seen']-=100
+   available=login(second,'login','Phone')['rooms']
+   assert len(available)==1 and available[0]['score']==17 and 'key' not in available[0]
+   take=dict(a='resume',code=code,ticket=available[0]['ticket'])
+   rejected(play,other,take)
+   recovered=play(second,take)
+   assert recovered['key']!=old['key'] and recovered['host']
+   assert recovered['turn']==recovered['me']==0 and recovered['word']==playing['word']
+   assert recovered['lines']==[[0,4,20,20]] and recovered['players'][0][1]==17
+   rejected(move,first,old,'poll')
+   rejected(play,first,take)
+   assert move(other,teammate,'poll')['word']==''
+   watch1,watch2=browser(),browser()
+   login(watch1,'register','Observer')
+   watching=play(watch1,dict(a='watch',code=code))
+   card=login(watch2,'login','Observer')['rooms'][0]
+   assert card['watching']
+   resumed=play(watch2,dict(a='resume',code=code,ticket=card['ticket']))
+   assert resumed['watching'] and resumed['word']==''
+   rejected(move,watch1,watching,'poll')
+   move(watch2,resumed,'leave')
+   assert not account(watch2,dict(action='status'))['rooms']
+   kick(second,recovered,'Teammate',2)
+   assert not account(other,dict(action='status'))['rooms']
+   playing['players'][recovered['key']]['seen']-=91
+   assert not account(second,dict(action='status'))['rooms']
    print('PASS')
   finally:db.close()
 

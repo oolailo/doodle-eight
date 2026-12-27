@@ -65,7 +65,7 @@ function switchTab(k,query=''){
  const users=tab==='players'
  for(const k of ['c','t'])$(k).hidden=users
  for(const k of ['publishHint','export','add'])$(k).hidden=users||tab==='feedback'
- $('q').placeholder=users?'搜索用户名':'搜索题目'
+ $('q').placeholder=users?'搜索账号名或昵称':'搜索题目'
  $('q').setAttribute('aria-label',$('q').placeholder)
  $('rows').textContent='加载中…'
  $('tag').hidden=tab!=='feedback';$('tools').reset();$('q').value=query;load()
@@ -93,8 +93,8 @@ async function load(){
  if(tab==='players'){
   $('info').textContent='战绩仅统计已结算的对局，观战不计入。停用账号会撤销登录，保留历史战绩。'
   const stats=x=>[['games','对局'],['rounds','轮次'],['score','得分'],['likes','获赞']].map(([k,label])=>'<span style="display:inline-block;margin-right:12px;white-space:nowrap"><small>'+label+'</small> <b>'+x[k].toLocaleString()+'</b></span>').join('')
-  $('rows').innerHTML=table(['用户名','注册与最近登录','累计战绩','账号状态与操作'],list.map((x,i)=>
-   '<tr><td><b>'+esc(x.name)+'</b></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
+  $('rows').innerHTML=table(['昵称 / 账号名','注册与最近登录','累计战绩','账号状态与操作'],list.map((x,i)=>
+   '<tr><td><b>'+esc(x.nickname)+'</b><br><small>账号：'+esc(x.name)+'</small></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
  }else if(tab==='feedback'){
   $('info').textContent='每条匿名评价单独处理。点击题目查看累计评价与真人猜中率。'
   $('rows').innerHTML=table(['题目','评价内容','提交时间','处理状态与操作'],list.map((x,i)=>
@@ -128,7 +128,7 @@ $('rows').onclick=e=>{
  let {a,i}=e.target.dataset;if(!a)return
  let x=list[i]
  if(a==='word'){return switchTab('words',x.w)}
- if(a==='account_state')return dialog(e.target.textContent+' · '+x.name,x.disabled?'<p>恢复后玩家可使用原密码登录。</p>':'<p>该账号将退出游戏，并禁止再次登录，直到管理员恢复。</p>','确认',()=>api(a,{name:x.name,disabled:!x.disabled}))
+ if(a==='account_state')return dialog(e.target.textContent+' · '+x.nickname+'（账号：'+x.name+'）',x.disabled?'<p>恢复后玩家可使用原密码登录。</p>':'<p>该账号将退出游戏，并禁止再次登录，直到管理员恢复。</p>','确认',()=>api(a,{name:x.name,disabled:!x.disabled}))
  if(a==='vote_state')return dialog(e.target.textContent+' · '+x.w,'<p>'+esc(x.tag)+' · 仅更新本条反馈，保留累计评价。</p>','确认',()=>api(a,{pic:x.pic,seat:x.seat,w:x.w,closed:!x.closed}))
  if(a==='edit')return edit(x)
  if(a==='review')return dialog('审核 · '+x.w,'<p>'+[x.c,x.h,x.t].map(esc).join(' · ')+'</p><p>'+esc(x.note)+'</p><b>通过前请逐项核对</b><div id="checks">'+checks.map(k=>'<label><input type="checkbox" value="'+k+'"> '+k+'</label>').join('')+'</div><label>审核结论<select name="status">'+opts(['存疑','通过','驳回'])+'</select></label><label>审核说明<textarea required name="reason" maxlength="160"></textarea></label>','保存结论',data=>api('review',{...data,id:x.id,checks:[...document.querySelectorAll('#checks :checked')].map(b=>b.value)}))

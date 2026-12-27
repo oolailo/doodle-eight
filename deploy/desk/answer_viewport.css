@@ -1,0 +1,23 @@
+html.answerLocked,html.answerLocked body{overflow:hidden;overscroll-behavior:none}
+.match.answerMode{
+ position:fixed;z-index:15;top:var(--visible-y);left:var(--visible-x);
+ width:var(--visible-width);height:var(--visible-height);margin:0;box-shadow:none;
+ background:#fff9e9;border:0;border-radius:0;overflow:hidden;
+ padding:max(5px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-right)) 5px max(7px,env(safe-area-inset-left));
+ display:grid;gap:5px;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto minmax(0,min(60vw,calc(var(--visible-height) - 100px))) minmax(0,1fr)
+}
+.match.answerMode>.row{grid-area:1/1;height:auto;font-size:13px;line-height:16px}
+.match.answerMode #label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match.answerMode .sheet{grid-area:2/1;position:relative;margin:0;min-width:0;min-height:0;container-type:size;display:grid;place-items:center}
+.match.answerMode #pad{width:min(100cqw,166.6667cqh);height:auto;margin:0}
+.match.answerMode .bulletLayer{inset:0;margin:auto;width:min(100cqw,166.6667cqh);height:min(60cqw,100cqh)}
+.match.answerMode>aside{grid-area:3/1;min-height:0;min-width:0;overflow:hidden;margin:0;padding:0;display:flex;flex-direction:column;background:#fffefa;border-radius:12px}
+.match.answerMode>aside>:not(#control):not(#chat){display:none!important}
+.match.answerMode #control{position:static;padding:4px;flex:none}
+.match.answerMode #answer{font-size:16px;padding:8px;min-width:0}
+.match.answerMode #chat{height:auto;max-height:none;min-height:0;margin:0 8px;overflow:auto;overscroll-behavior:contain;font-size:14px}
+.match.answerMode.answerWide{grid-template-columns:minmax(0,1fr) clamp(210px,36vw,340px);grid-template-rows:auto minmax(0,1fr);gap:6px}
+.match.answerMode.answerWide .sheet{grid-area:1/1/3/2}
+.match.answerMode.answerWide>.row{grid-area:1/2}
+.match.answerMode.answerWide>aside{grid-area:2/2}

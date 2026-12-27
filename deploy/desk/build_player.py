@@ -126,7 +126,36 @@ function stopVoice(msg='',retrying=false){
  h=h.replace("if(ws===sock)stopVoice('已断开，点按重连')","if(ws===sock)retryVoice()")
  h=h.replace(" joined=true;$('joinV')"," voiceFailures=0;joined=true;$('joinV')")
 h=embed(h,'function send(a,data=' if data['version']<32 else 'let failures=0,','const phrases=','reconnect.js')
-data['version']=32
+g=g.replace("players=[[u['name'],u['score'],u['likes']]","players=[[u['account'],u['score'],u['likes']]")
+assert "players=[[u['account'],u['score'],u['likes']]" in g
+if data['version']<34:
+ h=h.replace('function say(i){','// Answer viewport\nfunction say(i){')
+ h=h.replace('</style>','</style><style id="answerViewport"></style>',1)
+h=embed(h,'// Answer viewport' if '// Answer viewport' in h else '// Keep the canvas','function say(i){','answer_viewport.js')
+start=h.index('<style id="answerViewport">')+len('<style id="answerViewport">')
+h=h[:start]+(base/'answer_viewport.css').read_text(encoding='utf-8-sig')+h[h.index('</style>',start):]
+if data['version']<36:
+ g=g.replace(" if a=='start':",""" if a=='ready':
+  require(key!=host and r['phase'] in ('wait','done') and type(d.get('value')) is bool,'当前不能修改准备状态')
+  me['ready']=d['value']
+ if a=='visibility':
+  require(key==host and r['phase'] in ('wait','done') and type(d.get('public')) is bool,'仅房主可在开局前设置房间类型')
+  r['public']=d['public']
+ if a=='start':""")
+ g=g.replace("  for u in list(p.values())+([r['bot']] if r['bot'] else []):\n   u.update(score=0", """  require(all(k==host or u.get('ready') for k,u in p.items()),'请等待所有玩家准备')
+  for u in list(p.values())+([r['bot']] if r['bot'] else []):
+   u.update(ready=False,score=0""")
+ h=h.replace('JSON.stringify([p,s.watchers','JSON.stringify([p,s.prepared,s.public,s.watchers')
+ h=h.replace("+(done?'<br>'+u[1]","+(u[5]?'':s.prepared.includes(u[4])?'<br><strong>✓ 已准备</strong>':'<br><small>未准备</small>')+(done?'<br>'+u[1]")
+ i=h.index('<h2>12 人联机局',h.index('id=playerLobby'))
+ j=h.index('</div></article>',i)
+ h=h[:i]+'${lobbyMarkup()}'+h[j:]
+ h=h.replace('${seats(s,done)}','${visibilityControls(s)}${seats(s,done)}')
+ i=h.index("${s.host?",h.index("send('leave')\">离开房间"))
+ h=h[:i]+'${readyControls(s,done)}'+h[h.index('</article>',i):]
+h=embed(h,'function lobbyMarkup()' if 'function lobbyMarkup()' in h else 'function home(){','function home(){','lobby.js')
+data['version']=36
+assert '请等待所有玩家准备' in g and 'readyControls(s,done)' in h
 assert 'aiCutoffSel' in h and "ai_cutoff=r['ai_cutoff']" in g
 assert 'bulletView(s)' in h and "add_bullet(r,AI" in g
 assert 'def advance_turn(r,t):' in g
