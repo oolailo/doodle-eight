@@ -1,5 +1,5 @@
 """Run as sentinelx. No inbound ports. Only staged edits are exported."""
-import sys,os,sqlite3,json,time,urllib.request,fcntl,re,secrets,unicodedata,collections
+import sys,os,sqlite3,json,time,urllib.request,fcntl,re,secrets,unicodedata,collections,hashlib
 from pathlib import Path
 os.umask(0o077)
 root=Path(__file__).resolve().parent
@@ -8,6 +8,7 @@ db=sqlite3.connect(root/'reviews.db',timeout=5)
 db.row_factory=sqlite3.Row
 db.executescript("""
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS players(name TEXT PRIMARY KEY COLLATE NOCASE,salt BLOB NOT NULL,verifier BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY,code TEXT UNIQUE,expires INT,until INT);
 CREATE TABLE IF NOT EXISTS words(w TEXT PRIMARY KEY,c TEXT,h TEXT,t TEXT,paused INT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS votes(pic TEXT,seat INT,w TEXT,tag TEXT,closed INT DEFAULT 0,PRIMARY KEY(pic,seat));
@@ -17,6 +18,9 @@ CREATE TABLE IF NOT EXISTS queue(id INTEGER PRIMARY KEY,src TEXT,w TEXT,c TEXT,h
 CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY,ts INT,action TEXT,word TEXT,who TEXT);
 CREATE TABLE IF NOT EXISTS receipts(id TEXT PRIMARY KEY,ts INT,result TEXT);
 """)
+for table,column in [('players','created'),('players','last_login'),('players','disabled'),('votes','submitted')]:
+ if column not in {r['name'] for r in db.execute(f'pragma table_info({table})')}:
+  db.execute(f'alter table {table} add column {column} integer not null default 0')
 levels=['简单','普通','困难']
 checks=['分类','难度','词形','近义重复','可绘画性','提示泄题']
 tags=['好题','分类异常','太难','太简单','题目不好']
@@ -44,13 +48,32 @@ def clean(d,k,n):
  require(0<len(s)<=n and not re.search(r'[\x00-\x1f]',s),'请检查输入长度和格式')
  return s
 def norm(s):return ''.join(x for x in unicodedata.normalize('NFKC',s).casefold() if x.isalnum())
+def player_login(d):
+ name=d['name']
+ password=d['password']
+ require(re.fullmatch(r'[a-zA-Z0-9_\u4e00-\u9fff]{2,10}',name),'用户名需为 2–10 位汉字、字母、数字或下划线')
+ require(8<=len(password)<=128 and password.strip(),'密码需为 8–128 个字符')
+ row=one('select * from players where name=?',name)
+ salt=row['salt'] if row else secrets.token_bytes(16)
+ verifier=hashlib.scrypt(password.encode(),salt=salt,n=32768,r=8,p=3,maxmem=64*1024*1024)
+ if d['op']=='player_register':
+  require(not row,'用户名已被注册')
+  now=int(time.time())
+  run('insert into players(name,salt,verifier,created,last_login) values(?,?,?,?,?)',name,salt,verifier,now,now)
+  return {'name':name}
+ require(row and secrets.compare_digest(row['verifier'],verifier),'用户名或密码错误')
+ require(not row['disabled'],'账号已停用，请联系管理员')
+ run('update players set last_login=? where name=?',int(time.time()),name)
+ return {'name':row['name']}
+
 def request(d):
  op=d['op'];now=int(time.time())
+ if op in ('player_register','player_login'):return player_login(d)
  if op=='round':
   run('insert or ignore into rounds values(?,?,?)',d['pic'],d['word'],d['hit'])
   return {'ok':True}
  if op=='vote':
-  run('insert or ignore into votes(pic,seat,w,tag) values(?,?,?,?)',d['pic'],d['seat'],d['word'],d['tag'])
+  run('insert or ignore into votes(pic,seat,w,tag,submitted) values(?,?,?,?,?)',d['pic'],d['seat'],d['word'],d['tag'],now)
   return {'tag':one('select tag from votes where pic=? and seat=?',d['pic'],d['seat'])[0]}
  dev=d['device']
  auth=one('select 1 from devices where device=? and until>?',dev,now)
@@ -67,11 +90,34 @@ def request(d):
  if op=='logout':
   run('delete from devices where device=?',dev)
   return {'login':True}
+ if op=='account_state':
+  row=one('select name,disabled from players where name=?',d['name'])
+  require(row and type(d['disabled']) is bool and row['disabled']!=d['disabled'],'账号状态已变化，请刷新')
+  run('update players set disabled=? where name=?',d['disabled'],row['name'])
+  log('停用账号' if d['disabled'] else '恢复账号',row['name'],dev)
+  return {'ok':True,'name':row['name']}
+ if op=='vote_state':
+  require(type(d['closed']) is bool,'状态无效')
+  require(run('update votes set closed=? where pic=? and seat=? and w=? and closed!=?',d['closed'],d['pic'],d['seat'],d['w'],d['closed']).rowcount,'反馈已变化，请刷新')
+  log('处理单条反馈' if d['closed'] else '重开反馈',d['w'],dev)
+  return {'ok':True}
  if op=='list':
   tab=d.get('tab');q='%'+str(d.get('q',''))[:40]+'%'
   args=[q];page=max(0,min(500,int(d.get('page',0))))
   summary=[one('select count(*) from '+s)[0] for s in ['words where paused=0',"queue where status in ('待审','存疑')",'votes where closed=0','rounds','words where paused=1']]
-  if tab=='queue':
+  summary.append(one('select count(*) from players')[0])
+  if tab=='players':
+   sql='select name,created,last_login,disabled from players where instr(lower(name),lower(?))>0'
+   args=[q[1:-1]]
+   order='last_login desc,name'
+   if d.get('status') in ('启用','停用'):sql+=' and disabled=?';args.append(int(d['status']=='停用'))
+  elif tab=='feedback':
+   sql="""select v.pic,v.seat,v.w,v.tag,v.closed,v.submitted,a.c,a.h,a.t,a.paused
+          from votes v left join words a using(w) where v.w like ?"""
+   order='v.closed,v.submitted desc,v.rowid desc'
+   if d.get('status') in ('已处理','未处理'):sql+=' and v.closed=?';args.append(int(d['status']=='已处理'))
+   if d.get('tag') in tags:sql+=' and v.tag=?';args.append(d['tag'])
+  elif tab=='queue':
    sql="select * from queue where (w like ? or src like ?)";args.append(q)
    order="status='待审' desc,status='存疑' desc,id desc"
    if d.get('status'):sql+=' and status=?';args.append(d['status'])
@@ -80,13 +126,9 @@ def request(d):
    left join (select w,count(*) n,sum(closed=0) todo,sum(tag='好题') good,sum(tag='分类异常') badcat,sum(tag='太难') hard,sum(tag='太简单') easy,sum(tag='题目不好') bad from votes group by w) v using(w)
    left join (select w,count(*) games,sum(hit) hit from rounds group by w) r using(w) where a.w like ?"""
    order='todo desc,n desc,games desc,a.rowid'
-   if tab=='feedback':
-    sql+=' and v.n>0'
-    if d.get('open'):sql+=' and v.todo>0'
-    if d.get('tag') in tags:sql+=' and v.'+['good','badcat','hard','easy','bad'][tags.index(d['tag'])]+'>0'
-   elif d.get('status') in ('启用','停用'):sql+=' and paused=?';args.append(int(d['status']=='停用'))
+   if d.get('status') in ('启用','停用'):sql+=' and paused=?';args.append(int(d['status']=='停用'))
   for k in ['c','t']:
-   if d.get(k):sql+=' and '+k+'=?';args.append(d[k])
+   if tab!='players' and d.get(k):sql+=' and '+k+'=?';args.append(d[k])
   total=one('select count(*) from ('+sql+')',*args)[0]
   rows=[dict(r) for r in run(sql+' order by '+order+' limit 20 offset ?',*args,page*20)]
   return dict(summary=summary,rows=rows,total=total)
@@ -136,7 +178,7 @@ def worker():
      with db:
       saved=one('select result from receipts where id=?',ref)
       result=json.loads(saved[0]) if saved else request(d)
-      if not saved and d['op'] in ('pause','submit','review','resolve'):
+      if not saved and d['op'] in ('pause','submit','review','resolve','account_state','vote_state'):
        run('insert into receipts values(?,?,?)',ref,int(time.time()),json.dumps(result))
       results[ref]=result
     except ValueError as e:results[ref]={'error':str(e)[:100]}
