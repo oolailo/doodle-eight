@@ -39,9 +39,10 @@ function playerPanel(){
    if(r.error)throw Error(r.error)
    lobby.hidden=!r.name
    if(!r.name)return form()
-   panel.innerHTML='<div class="row"><b></b><button>退出登录</button></div>'
+   panel.innerHTML='<div class="row"><b></b><button id="myStats" style="background:#eee7ff;margin-left:auto">我的战绩</button><button id="signOut">退出登录</button></div>'
    panel.querySelector('b').textContent='你好，'+r.name
-   panel.querySelector('button').onclick=()=>request('logout')
+   $('myStats').onclick=()=>showStats(r.name)
+   $('signOut').onclick=()=>request('logout')
   }catch(e){
    if(action==='status')form()
    $('msg').textContent=e.message
@@ -49,9 +50,64 @@ function playerPanel(){
  }
  request('status')
 }
+async function showStats(name){
+ const dialog=document.createElement('dialog')
+ dialog.style.width='min(410px,90vw)'
+ dialog.innerHTML='<h2>我的战绩</h2><strong></strong><div role="status" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">正在读取…</div><p>仅统计已结算的对局。每人作画一次算一轮，观战不计入战绩。</p><button autofocus>返回大厅</button>'
+ dialog.querySelector('strong').textContent=name
+ dialog.querySelector('button').onclick=()=>dialog.close()
+ dialog.onclose=()=>dialog.remove()
+ document.body.appendChild(dialog)
+ dialog.showModal()
+ const grid=dialog.querySelector('div')
+ try{
+  const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'stats'})})).json()
+  if(r.error)throw Error(r.error)
+  grid.replaceChildren()
+  for(const [label,key,color] of [['参与对局','games','#fff0bb'],['总轮次','rounds','#d9efff'],['累计得分','score','#ebe4ff'],['获赞次数','likes','#ffdfdc']]){
+   const tile=document.createElement('div')
+   tile.style.cssText='padding:10px;border-radius:16px;background:'+color
+   tile.textContent=label
+   const value=document.createElement('b')
+   value.style.cssText='display:block;font-size:26px;line-height:1.4'
+   value.textContent=r[key].toLocaleString()
+   tile.appendChild(value);grid.appendChild(tile)
+  }
+ }catch(e){grid.textContent=e.message}
+}
+function manageRoom(){
+ const s=state
+ if(!s?.host)return
+ const modal=document.createElement('dialog')
+ modal.style.width='min(380px,90vw)'
+ modal.innerHTML='<h2>房间成员</h2><p>移出后，5 分钟内不能重新进入本房间。</p>'
+ const add=(name,role,kind,target)=>{
+  const row=document.createElement('div')
+  row.className='row';row.style.margin='10px 0'
+  const label=document.createElement('b')
+  label.textContent=role+' · '+name
+  const button=document.createElement('button')
+  button.textContent='移出';button.style.color='#b32b26'
+  button.onclick=()=>{
+   const cancel=kind==='player'&&s.players.length===2&&!s.bot&&!['wait','done'].includes(s.phase)
+   if(!confirm('确定移出「'+name+'」？'+(cancel?'人数不足，本局将结束并返回大厅，不计战绩。':'对方 5 分钟内无法重新进入本房间。')))return
+   modal.close()
+   if(state?.host&&state.key===s.key)send('kick',{kind,target,name})
+  }
+  row.append(label,button);modal.append(row)
+ }
+ s.players.forEach((u,i)=>{if(i!==s.me)add(u[0],(u[3]+1)+' 号玩家','player',u[4])})
+ s.watchers.forEach((n,i)=>{if(n)add(n,'观战 '+(i+1),'watch',s.watchIds[i])})
+ if(modal.children.length===2)modal.querySelector('p').textContent='房间内暂时只有你。'
+ const close=document.createElement('button')
+ close.textContent='关闭';close.onclick=()=>modal.close()
+ modal.append(close);modal.onclose=()=>modal.remove()
+ document.body.append(modal);modal.showModal()
+}
 function watchSeats(s){
  const seats=s.watchers||[]
- return '<section style="background:#f2eeff;border-radius:14px;padding:9px;margin:10px 0"><b>👀 观战席 · '+seats.filter(Boolean).length+'/4</b><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:6px">'+seats.map((n,i)=>'<span style="border:1px dashed #9786cf;border-radius:10px;background:#ffffffaa;padding:6px 2px;font-size:13px;overflow-wrap:anywhere">'+(n?esc(n):'空席 '+(i+1))+'</span>').join('')+'</div></section>'
+ const manage=s.host?'<button style="margin-left:8px;padding:5px 8px;font-size:13px" onclick="manageRoom()">管理成员</button>':''
+ return '<section style="background:#f2eeff;border-radius:14px;padding:9px;margin:10px 0"><b>👀 观战席 · '+seats.filter(Boolean).length+'/4</b>'+manage+'<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:6px">'+seats.map((n,i)=>'<span style="border:1px dashed #9786cf;border-radius:10px;background:#ffffffaa;padding:6px 2px;font-size:13px;overflow-wrap:anywhere">'+(n?esc(n):'空席 '+(i+1))+'</span>').join('')+'</div></section>'
 }
 function renderWatch(s){
  const lobby=['wait','done'].includes(s.phase)

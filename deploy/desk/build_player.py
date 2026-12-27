@@ -35,7 +35,102 @@ if data['version']<25:
  h=h.replace('JSON.stringify([p,s.result','JSON.stringify([p,s.watchers,s.result')
  h=h.replace('${seats(s,done)}','${seats(s,done)}${watchSeats(s)}')
  h=h.replace("const list=p.map(([n,v],i)=>","const list=watchSeats(s)+p.map(([n,v],i)=>")
-data['version']=25
+if data['version']<26:
+ g=g.replace("u.update(score=0,guessPoints=0,hits=0)","u.update(score=0,guessPoints=0,hits=0,likes=0)")
+ g=g.replace(" if not likes or not r['lines']:return"," list(r['players'].values())[r['turn']]['likes']+=likes\n if not likes or not r['lines']:return")
+ g=g.replace("def finish_match(r):","""# Keep results until the SQLite worker acknowledges the transaction.
+unsettled={}
+def finish_match(r):""")
+ g=g.replace("rows=rows,best=r['best'],rounds=r['rounds']))","""rows=rows,best=r['best'],rounds=r['rounds']))
+ with mail:
+  ref=r['result']['id']
+  unsettled[ref]=dict(op='match_result',id=ref,rounds=r['rounds'],
+                      players=[[u['name'],u['score'],u['likes']] for u in r['players'].values()])
+  mail.notify_all()""")
+ g=g.replace('   if k in pending:pending.pop(k)[1]=v',"""   if k in unsettled and v.get('ok'):unsettled.pop(k)
+   if k in pending:pending.pop(k)[1]=v""")
+ g=g.replace('mail.wait_for(lambda:bool(pending),4)','mail.wait_for(lambda:bool(unsettled or pending),4)')
+ g=g.replace("return {'tasks':{k:pending[k][0] for k in list(pending)[:20]}}","""tasks=dict(list(unsettled.items())[:8])
+  tasks.update({k:pending[k][0] for k in list(pending)[:20]})
+  return {'tasks':tasks}""")
+if data['version']<27:
+ g=g.replace("  if r['turn']+1==len(p):","""  advance_turn(r,t)
+def advance_turn(r,t):
+  p=r['players']
+  if r['turn']+1==len(p):""")
+ h=h.replace("k=s.phase+s.turn+'-'+s.cycle","k=s.phase+'-'+s.picture+'-'+s.cycle")
+if data['version']<28:
+ g=g.replace("  r['chat']=(r['chat']+[[AI if r['bot'] else '🎙 毒舌解说',random.choice(jokes[event])]])[-16:]",
+             "  add_bullet(r,AI if r['bot'] else '🎙 毒舌解说',random.choice(jokes[event]),True)")
+ start=g.index(" if a=='phrase':")
+ g=g[:start]+" if a in ('phrase','bullet'):send_bullet(r,me,d,t)\n"+g[g.index(" if a=='vote':",start):]
+ g=g.replace("r.update(best=None,art=None,result=None)","r.update(best=None,art=None,result=None,bullets=[])")
+ h=h.replace('else{render(s);voiceView(s)}','else{render(s);voiceView(s)};bulletView(s)')
+ g=g.replace('def quip(r,event):','# Bullet server\ndef quip(r,event):')
+ h=h.replace('function home(){','// Bullet client\nfunction home(){')
+ h=h.replace('</style>','</style><style id="bulletStyle"></style>',1)
+g=embed(g,'# Bullet server','def quip(r,event):','bullets.py') if '# Bullet server' in g else embed(g,'def add_bullet(','def quip(r,event):','bullets.py')
+h=embed(h,'// Bullet client' if '// Bullet client' in h else 'function home(){', 'function home(){','bullets.js')
+start=h.index('<style id="bulletStyle">')+len('<style id="bulletStyle">')
+h=h[:start]+(base/'bullets.css').read_text(encoding='utf-8-sig')+h[h.index('</style>',start):]
+if data['version']<29:
+ start=g.index(" if d.get('job'):",g.index('def agent('))
+ g=g[:start]+" return process_vision(d,t,local)\nAI_CUTOFF=30\n"+g[g.index('def next_round('):]
+ g=g.replace("r['tries']>=18 or r['next_ai']>=r['until']-1","r['next_ai']>=r['until']-AI_CUTOFF")
+ g=g.replace("r['notice']='本题没看清'","r['notice']='等待猜题截止'")
+ g=g.replace('limit=5,seen_guess','seen_guess').replace('errors=0,tries=0,attempts','errors=0,attempts')
+ g=g.replace("r['until']=min(r['until'],t+9)","r.update(phase='show',until=t+r['reveal'])")
+ g=g.replace(" if r['phase']=='play' and t>=r['until']:", """ if r['phase']=='play' and r['bot'] and not r['bot']['solved'] and not ai_window(r,t):
+  r.update(job=None,notice='最后 30 秒，AI 已停猜')
+ if r['phase']=='play' and t>=r['until']:""")
+ h=h.replace('约每5秒看一次新画面，每题最多猜5次','约每 5 秒识图一次，剩余 30 秒停止猜题。绘画时间不超过 30 秒时不猜题')
+if data['version']<31:
+ g=g.replace("AI_CUTOFF=30","DEFAULT_AI_CUTOFF=60")
+ g=g.replace("r['until']-AI_CUTOFF","r['until']-r['ai_cutoff']")
+ g=g.replace("rooms[code]=dict(difficulty=50","rooms[code]=dict(ai_cutoff=DEFAULT_AI_CUTOFF,difficulty=50")
+ g=g.replace("  r.update(think=think,duration=duration,", """  cutoff=d.get('ai_cutoff',r['ai_cutoff'])
+  require(type(cutoff)==int and 0<=cutoff<=300,'AI 停猜时间应为 0 至 300 秒')
+  r.update(ai_cutoff=cutoff,think=think,duration=duration,""")
+ g=g.replace("return dict(voices=sum(", "return dict(ai_cutoff=r['ai_cutoff'],voices=sum(")
+ g=g.replace("notice='最后 30 秒，AI 已停猜'", """notice=f"剩余 {r['ai_cutoff']} 秒时 AI 已停猜" """)
+ g=g.replace("if r['bot'] and not r['bot']['solved'] and all(j==i", "if r['bot'] and not r['bot']['solved'] and not ai_window(r,t) and all(j==i")
+ h=h.replace(" const tip='仅在游戏服务器识图 · 约每 5 秒识图一次，剩余 30 秒停止猜题。绘画时间不超过 30 秒时不猜题'", " const tip='仅在游戏服务器识图 · 约每 5 秒识图一次。'+aiTiming(s)")
+ h=h.replace("function settings(s){","""function aiTiming(s){
+ if(s.duration<=s.ai_cutoff+5)return '绘画时间不足，AI 不会猜题。请延长绘画时间或调低停猜秒数。'
+ return s.ai_cutoff?'倒计时剩余 '+s.ai_cutoff+' 秒时 AI 停猜。':'AI 持续猜到本题结束。'
+}
+function settings(s){""")
+ h=h.replace("'+s.reveal+' 秒</p>'","'+s.reveal+' 秒</p><p>'+aiTiming(s)+'</p>'")
+ h=h.replace('<div>揭晓与反馈时间',"""<div><label>AI 停猜时间 <select id="aiCutoffSel" onchange="saveTimes()">'+opts([0,5,10,15,20,30,45,60,90,120,150,180,240],s.ai_cutoff).replace('>0 秒<','>猜到结束<')+'</select></label><br><small>'+aiTiming(s)+'</small></div><div>揭晓与反馈时间""")
+ h=h.replace("send('settings',{rounds:", "send('settings',{ai_cutoff:+$('aiCutoffSel').value,rounds:")
+g=embed(g,'DEFAULT_AI_CUTOFF=','def next_round(','ai_turn.py')
+if data['version']<32:
+ h=h.replace("function home(){","function home(){\n resetConnection()")
+ h=h.replace("function stopVoice(msg=''){","""let voiceRetry,voiceFailures=0
+function retryVoice(){
+ const key=session?.key
+ const delay=Math.min(15,2**Math.min(voiceFailures+1,4))
+ stopVoice('语音断开，自动重连中…',true)
+ if(!key||state?.watching)return
+ voiceFailures++
+ $('exitV').hidden=false
+ voiceRetry=setTimeout(()=>{
+  if(session?.key!==key||sock)return
+  if(failures||!navigator.onLine)retryVoice()
+  else joinVoice()
+ },delay*1000)
+}
+function stopVoice(msg='',retrying=false){
+ clearTimeout(voiceRetry)
+ if(!retrying)voiceFailures=0""")
+ h=h.replace("if(ws===sock)stopVoice('已断开，点按重连')","if(ws===sock)retryVoice()")
+ h=h.replace(" joined=true;$('joinV')"," voiceFailures=0;joined=true;$('joinV')")
+h=embed(h,'function send(a,data=' if data['version']<32 else 'let failures=0,','const phrases=','reconnect.js')
+data['version']=32
+assert 'aiCutoffSel' in h and "ai_cutoff=r['ai_cutoff']" in g
+assert 'bulletView(s)' in h and "add_bullet(r,AI" in g
+assert 'def advance_turn(r,t):' in g
+assert 'tasks=dict(list(unsettled' in g and "['likes']+=likes" in g
 assert "send('watch'" in h and 'if(s.watching)renderWatch(s)' in h
 assert 'result=player_game(self,d)' in g and 'if hasattr(self,\'player_cookie\')' in g and 'nick.value' not in h
 compile(g,'game.py','exec')

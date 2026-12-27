@@ -8,6 +8,10 @@ db=sqlite3.connect(root/'reviews.db',timeout=5)
 db.row_factory=sqlite3.Row
 db.executescript("""
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS match_stats(
+ name TEXT COLLATE NOCASE NOT NULL, match_id TEXT NOT NULL,
+ rounds INTEGER NOT NULL, score INTEGER NOT NULL, likes INTEGER NOT NULL,
+ PRIMARY KEY(name,match_id));
 CREATE TABLE IF NOT EXISTS players(name TEXT PRIMARY KEY COLLATE NOCASE,salt BLOB NOT NULL,verifier BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY,code TEXT UNIQUE,expires INT,until INT);
 CREATE TABLE IF NOT EXISTS words(w TEXT PRIMARY KEY,c TEXT,h TEXT,t TEXT,paused INT DEFAULT 0);
@@ -66,8 +70,19 @@ def player_login(d):
  run('update players set last_login=? where name=?',int(time.time()),name)
  return {'name':row['name']}
 
+def player_stats(name):
+ return dict(one("""select count(*) games,coalesce(sum(rounds),0) rounds,
+                  coalesce(sum(score),0) score,coalesce(sum(likes),0) likes
+                  from match_stats where name=?""",name))
+
 def request(d):
  op=d['op'];now=int(time.time())
+ if op=='match_result':
+  db.executemany('insert or ignore into match_stats(name,match_id,rounds,score,likes) values(?,?,?,?,?)',
+                 [(name,d['id'],d['rounds'],score,likes) for name,score,likes in d['players']])
+  return {'ok':True}
+ if op=='player_stats':
+  return player_stats(d['name'])
  if op in ('player_register','player_login'):return player_login(d)
  if op=='round':
   run('insert or ignore into rounds values(?,?,?)',d['pic'],d['word'],d['hit'])
@@ -131,6 +146,8 @@ def request(d):
    if tab!='players' and d.get(k):sql+=' and '+k+'=?';args.append(d[k])
   total=one('select count(*) from ('+sql+')',*args)[0]
   rows=[dict(r) for r in run(sql+' order by '+order+' limit 20 offset ?',*args,page*20)]
+  if tab=='players':
+   for row in rows:row.update(player_stats(row['name']))
   return dict(summary=summary,rows=rows,total=total)
  if op=='export':
   data=[dict(r) for r in run("select * from queue where status='通过' order by id limit 501 offset ?",max(0,int(d.get('offset',0))))]

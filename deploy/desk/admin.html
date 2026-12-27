@@ -22,7 +22,7 @@ nav{overflow-x:auto;white-space:nowrap}nav button{flex:none}
 <section id="dashboard" hidden><div class="flex"><h1>运营概览</h1><i></i><button id="refresh">刷新</button><button class="pri" id="add">＋ 提交新题</button></div>
 <div id="stats"></div>
 <section class="card"><nav><button data-tab="words">全部题目</button><button data-tab="queue">审核队列</button><button data-tab="feedback">玩家反馈</button><button data-tab="players">用户账号</button></nav>
-<form id="tools" class="tools"><input id="q" placeholder="搜索题目" aria-label="搜索题目"><select id="c" aria-label="大类"></select><select id="t" aria-label="难度"></select><select id="status" aria-label="状态"></select><select id="tag" aria-label="反馈类型"></select><button class="pri">筛选</button><button id="reset" type="button">重置</button></form>
+<form id="tools" class="tools"><input id="q" placeholder="搜索题目" aria-label="搜索题目"><select id="c" aria-label="大类"></select><select id="t" aria-label="难度"></select><select id="status" aria-label="状态"></select><select id="tag" aria-label="反馈类型"></select><button class="pri">筛选</button><button id="resetFilters" type="button">重置</button></form>
 <div id="info" class="muted"></div><div id="rows"></div><div class="foot"><span id="count"></span><i></i><button id="prev">上一页</button><button id="next">下一页</button></div></section>
 <p id="publishHint"><small>停用与恢复影响后续抽题，已抽出的题目不变。新题和修订需通过审核，再单独发布。</small></p><button id="export">导出已通过的变更</button></section></main>
 <dialog id="modal"><form id="editor"><div id="content"></div><p id="err"></p><div class="flex"><button type="button" id="cancel">取消</button><i></i><button id="commit" class="pri">确认</button></div></form></dialog><div id="toast" hidden></div>
@@ -40,10 +40,10 @@ function opts(a,v){return a.map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'
 const filter=(id,s,a)=>$(id).innerHTML='<option value="">'+s+'</option>'+opts(a)
 async function login(op='status'){
  clearTimeout(timer)
- try{
- const r=await api(op)
+ let r
+ try{r=await api(op)}catch(e){$('intro').textContent='服务正在连接，请稍后刷新。';timer=setTimeout(()=>login(),6000);return}
  if(!r.login){
-  $('auth').hidden=true;$('dashboard').hidden=$('logout').hidden=false;cats=r.cats;filter('c','全部分类',cats);filter('t','全部难度',levels);filter('tag','所有评价',tags);switchTab('words');return
+  $('auth').hidden=true;$('dashboard').hidden=$('logout').hidden=false;cats=r.cats;filter('c','全部分类',cats);filter('t','全部难度',levels);filter('tag','所有评价',tags);switchTab(location.hash.slice(1));return
  }
  if(r.code){
  $('intro').innerHTML='<p>请在 10 分钟内把这台设备的配对码发给部署助手，确认授权后本页会自动进入。</p><div id="code">'+esc(r.code)+'</div><p>仅授权自己的设备。登录有效期 30 天。</p><button id="copy">复制配对码</button>'
@@ -55,10 +55,11 @@ async function login(op='status'){
  $('intro').innerHTML='<p>仅限游戏管理员使用。首次访问或更换浏览器时，请先配对设备。</p><button class="pri" id="pair">获取设备配对码</button>'
  $('pair').onclick=()=>login('pair')
  }
- }catch(e){$('intro').textContent='服务正在连接，请稍后刷新。';timer=setTimeout(()=>login(),6000)}
 }
 $('logout').onclick=async()=>{await api('logout');location.reload()}
 function switchTab(k,query=''){
+ if(!['words','feedback','players','queue'].includes(k))k='words'
+ history.replaceState(null,'','#'+k)
  tab=k;page=0;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab))
  filter('status','全部状态',tab==='queue'?['待审','存疑','通过','驳回']:tab==='feedback'?['未处理','已处理']:['启用','停用'])
  const users=tab==='players'
@@ -70,7 +71,7 @@ function switchTab(k,query=''){
  $('tag').hidden=tab!=='feedback';$('tools').reset();$('q').value=query;load()
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab))
-$('reset').onclick=()=>switchTab(tab)
+$('resetFilters').onclick=()=>switchTab(tab)
 $('tools').onsubmit=e=>{e.preventDefault();page=0;load()}
 $('tools').onchange=e=>{if(e.target.tagName==='SELECT'){page=0;load()}}
 $('refresh').onclick=()=>load()
@@ -90,9 +91,10 @@ async function load(){
  const table=(headers,rows)=>rows.length?'<table><thead><tr>'+headers.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<div class="empty">没有符合条件的记录</div>'
  const action=(i,a,label)=>'<button data-i="'+i+'" data-a="'+a+'">'+label+'</button>'
  if(tab==='players'){
-  $('info').textContent='停用账号将撤销当前登录。恢复后，玩家可重新登录。'
-  $('rows').innerHTML=table(['用户名','注册时间','最近登录','账号状态与操作'],list.map((x,i)=>
-   '<tr><td><b>'+esc(x.name)+'</b></td><td>注册 · '+stamp(x.created)+'</td><td>登录 · '+stamp(x.last_login)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
+  $('info').textContent='战绩仅统计已结算的对局，观战不计入。停用账号会撤销登录，保留历史战绩。'
+  const stats=x=>[['games','对局'],['rounds','轮次'],['score','得分'],['likes','获赞']].map(([k,label])=>'<span style="display:inline-block;margin-right:12px;white-space:nowrap"><small>'+label+'</small> <b>'+x[k].toLocaleString()+'</b></span>').join('')
+  $('rows').innerHTML=table(['用户名','注册与最近登录','累计战绩','账号状态与操作'],list.map((x,i)=>
+   '<tr><td><b>'+esc(x.name)+'</b></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
  }else if(tab==='feedback'){
   $('info').textContent='每条匿名评价单独处理。点击题目查看累计评价与真人猜中率。'
   $('rows').innerHTML=table(['题目','评价内容','提交时间','处理状态与操作'],list.map((x,i)=>
