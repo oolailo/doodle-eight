@@ -4,4 +4,4 @@ openssl cms -decrypt -binary -inform PEM -inkey /safe/DoodleBox-Recovery.pem -in
 mkdir /safe/check && tar -xJf /safe/data.tar.xz -C /safe/check &&
 python3 backup.py restore /safe/check/*.db /safe/check/restored.db
 ```
-核对题量、审核队列和反馈后，停掉审核进程，保留原数据库和 WAL 文件，在干净目录中使用 restored.db 作为 reviews.db，重新配对。恢复相同版本游戏及 aliases.json 后才启动 reviewer.py，避免初始化时题库被不同版本覆盖。
+V0.00053 起，数据库是题库的唯一来源。解密后检查完整性、words、word_aliases、queue 和战绩，再用同版本的数据库版审核服务恢复，重新配对。禁止使用 V0.00052 或更早的审核程序打开恢复库。保留旧库和 WAL。
