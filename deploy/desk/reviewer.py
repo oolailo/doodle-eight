@@ -29,7 +29,7 @@ with db:
   db.execute('alter table players add column nickname text collate nocase')
  db.execute('update players set nickname=name where nickname is null')
  db.execute('create unique index if not exists player_nickname on players(nickname collate nocase)')
-for table,column in [('players','created'),('players','last_login'),('players','disabled'),('votes','submitted')]:
+for table,column in [('players','created'),('players','last_login'),('players','disabled'),('votes','submitted'),('match_stats','hits'),('match_stats','draw_hits')]:
  if column not in {r['name'] for r in db.execute(f'pragma table_info({table})')}:
   db.execute(f'alter table {table} add column {column} integer not null default 0')
 levels=['简单','普通','困难']
@@ -87,14 +87,15 @@ def player_login(d):
 
 def player_stats(name):
  return dict(one("""select count(*) games,coalesce(sum(rounds),0) rounds,
-                  coalesce(sum(score),0) score,coalesce(sum(likes),0) likes
+                  coalesce(sum(score),0) score,coalesce(sum(likes),0) likes,
+                  coalesce(sum(hits),0) hits,coalesce(sum(draw_hits),0) draw_hits
                   from match_stats where name=?""",name))
 
 def request(d):
  op=d['op'];now=int(time.time())
  if op=='match_result':
-  db.executemany('insert or ignore into match_stats(name,match_id,rounds,score,likes) values(?,?,?,?,?)',
-                 [(name,d['id'],d['rounds'],score,likes) for name,score,likes in d['players']])
+  db.executemany('insert or ignore into match_stats(name,match_id,rounds,score,likes,hits,draw_hits) values(?,?,?,?,?,?,?)',
+                 [(name,d['id'],d['rounds'],score,likes,hits,draw_hits) for name,score,likes,hits,draw_hits in d['players']])
   return {'ok':True}
  if op=='player_stats':
   return player_stats(d['name'])

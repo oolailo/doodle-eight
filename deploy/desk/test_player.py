@@ -13,7 +13,9 @@ def test_player():
    subprocess.run(['node','--check'],input=js.encode(),check=True)
   import sqlite3
   legacy=sqlite3.connect(root/'reviews.db')
-  legacy.executescript("""create table players(name text primary key collate nocase,salt blob,verifier blob);
+  legacy.executescript("""create table match_stats(name text collate nocase,match_id text,rounds integer,score integer,likes integer,primary key(name,match_id));
+  insert into match_stats values('OldUser','old',2,13,4);
+  create table players(name text primary key collate nocase,salt blob,verifier blob);
   insert into players values('OldUser',x'00',x'00');""")
   legacy.close()
   worker=runpy.run_path(str(root/'reviewer.py'))
@@ -25,9 +27,22 @@ def test_player():
    def dispatch(d,wait=True):
     with db:return worker['request'](d)
    account.__globals__['enqueue']=dispatch
+   awards=dict(players={i:dict(name=str(i),likes=0,solved=0) for i in range(6)},best=None,cycle=1)
+   def save_art(i,likes,word):
+    awards.update(turn=i,picture=word,word=word,votes=dict.fromkeys(range(likes),1),lines=[[[0,4,i,likes]]])
+    game['save_picture'](awards)
+   for i in range(6):
+    save_art(i,2,'art'+str(i))
+    save_art(i,2,'duplicate'+str(i))
+   assert [w['word'] for w in awards['best']['works']]==['art'+str(i) for i in range(5)]
+   assert [lines[0][2] for lines in awards['art']]==list(range(5))
+   save_art(5,3,'new winner')
+   save_art(4,2,'lower')
+   assert len(awards['art'])==1 and awards['best']['works'][0]['word']=='new winner'
    def browser():
     return types.SimpleNamespace(headers={'Origin':'https://blueme-game.duckdns.org'})
    assert db.execute("select nickname from players where name='OldUser'").fetchone()[0]=='OldUser'
+   assert worker['player_stats']('OldUser')==dict(games=1,rounds=2,score=13,likes=4,hits=0,draw_hits=0)
    def login(req,action,name,password='example password',**kw):
     result=account(req,dict(action=action,name=name,password=password,**kw))
     req.headers['Cookie']='__Host-player='+req.player_cookie
@@ -78,7 +93,7 @@ def test_player():
    live.update(phase='wait',turn=-1,spicy=False,word='')
    stats=dict(action='stats',name='Alice')
    rejected(account,browser(),stats)
-   assert account(a,stats)==dict(games=0,rounds=0,score=0,likes=0)
+   assert account(a,stats)==dict(games=0,rounds=0,score=0,likes=0,hits=0,draw_hits=0)
    import time
    for rounds in [2,1]:
     live['rounds']=rounds
@@ -86,15 +101,15 @@ def test_player():
     play(b,dict(guest_poll,a='ready',value=True))
     play(a,dict(poll,a='start'))
     for turn in range(2*rounds):
-     live.update(phase='show',until=0,win='ok')
-     live['players'][room['key']]['score']+=2
+     if turn%2:game['guess'](live,live['players'][room['key']],live['word'],time.monotonic())
+     live.update(phase='show',until=0)
      live['votes']={'one':1 if turn%2==0 else 0,'two':-1}
      game['advance'](live,time.monotonic())
     assert live['phase']=='done'
     payload=game['unsettled'][live['result']['id']]
     dispatch(payload);dispatch(payload)
-   assert account(a,stats)==dict(games=2,rounds=3,score=12,likes=3)
-   assert account(b,stats)==dict(games=2,rounds=3,score=0,likes=0)
+   assert account(a,stats)==dict(games=2,rounds=3,score=6,likes=3,hits=3,draw_hits=0)
+   assert account(b,stats)==dict(games=2,rounds=3,score=3,likes=0,hits=0,draw_hits=3)
    assert account(viewers[0],stats)['games']==0
    live.update(phase='play',word='hidden',turn=0,lines=[[[0,4,5,6]]])
    for v in viewers[1:4]:
@@ -112,7 +127,7 @@ def test_player():
    rejected(play,a,poll)
    assert login(a,'login','alice')['nickname']=='小画家'
    assert account(a,dict(action='rename',name='Bob',nickname='Alice'))['name']=='Alice'
-   assert account(a,stats)['score']==12
+   assert account(a,stats)['score']==6
    assert account(b,dict(action='status'))['nickname']=='Bob'
    new=play(a,dict(a='create'))
    code=new['code']
@@ -161,6 +176,11 @@ def test_player():
    active.update(phase='show',until=0)
    game['advance'](active,time.monotonic())
    assert active['turn']==1
+   trio=list(active['players'].values())
+   for guesser in (trio[0],trio[2]):
+    game['guess'](active,guesser,active['word'],time.monotonic())
+   assert trio[1]['draw_hits']==1 and trio[1]['score']==2
+   assert trio[0]['hits']==trio[2]['hits']==1
    after=kick(a,new,'Bob',2)
    account(b,dict(action='rename',nickname='蓝鲸'))
    rejected(play,b,join)
@@ -205,12 +225,12 @@ def test_player():
    db.execute('insert into devices values(?,null,0,4102444800)',(hashlib.sha256(b'a'*64).hexdigest(),))
    users=desk('list',tab='players',q='ali')
    assert desk('list',tab='players',q='蓝鲸')['rows'][0]['name']=='Bob'
-   assert users['total']==1 and set(users['rows'][0])=={'name','nickname','disabled','created','last_login','games','rounds','score','likes'}
+   assert users['total']==1 and set(users['rows'][0])=={'name','nickname','disabled','created','last_login','games','rounds','score','likes','hits','draw_hits'}
    all_users={r['name']:r for r in desk('list',tab='players')['rows']}
    for req,name in [(a,'Alice'),(b,'Bob'),(viewers[0],'Guest0')]:
     assert account(req,stats).items()<=all_users[name].items()
    desk('account_state',name='Alice',disabled=True)
-   assert desk('list',tab='players',status='停用')['rows'][0]['score']==12
+   assert desk('list',tab='players',status='停用')['rows'][0]['score']==6
    rejected(play,a,dict(a='create'))
    rejected(login,a,'login','Alice')
    desk('account_state',name='Alice',disabled=False)

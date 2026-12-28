@@ -127,7 +127,7 @@ function stopVoice(msg='',retrying=false){
  h=h.replace(" joined=true;$('joinV')"," voiceFailures=0;joined=true;$('joinV')")
 h=embed(h,'function send(a,data=' if data['version']<32 else 'let failures=0,','const phrases=','reconnect.js')
 g=g.replace("players=[[u['name'],u['score'],u['likes']]","players=[[u['account'],u['score'],u['likes']]")
-assert "players=[[u['account'],u['score'],u['likes']]" in g
+assert "players=[[u['account'],u['score'],u['likes']" in g
 if data['version']<34:
  h=h.replace('function say(i){','// Answer viewport\nfunction say(i){')
  h=h.replace('</style>','</style><style id="answerViewport"></style>',1)
@@ -166,7 +166,30 @@ if data['version']<37:
 login_page=(base/'admin_login.html').read_text(encoding='utf8')
 g='\n'.join('ADMIN_LOGIN='+repr(login_page) if line.startswith('ADMIN_LOGIN=') else line for line in g.split('\n'))
 assert 'ADMIN if allowed else ADMIN_LOGIN' in g and '弹幕聊天' not in h
-data['version']=37
+if data['version']<38:
+ g=g.replace("  list(p.values())[i]['score']+=1","""  artist=list(p.values())[i]
+  artist['score']+=1
+  if not r['win']:artist['draw_hits']+=1""")
+ g=g.replace('hits=0,likes=0','hits=0,likes=0,draw_hits=0')
+ g=g.replace("u['account'],u['score'],u['likes']]","u['account'],u['score'],u['likes'],u['hits'],u['draw_hits']]")
+if data['version']<39:
+ start=g.index(" name=list(r['players'].values())[r['turn']]['name']",g.index('def save_picture('))
+ end=g.index('# Keep results',start)
+ g=g[:start]+""" artist=list(r['players'].values())[r['turn']]
+ if not r['best'] or likes>r['best']['likes']:
+  r['best']=dict(likes=likes,works=[])
+  r['art']=[]
+ best=r['best']
+ if likes!=best['likes'] or len(best['works'])>=5:return
+ if any(w['name']==artist['name'] for w in best['works']):return
+ best['works'].append(dict(name=artist['name'],word=r['word'],cycle=r['cycle'],turn=r['turn']+1))
+ r['art'].append([v for line in r['lines'] for v in line])
+"""+g[end:]
+ g=g.replace("art=json.loads(r['art']) if result","art=r['art'] if result")
+h=embed(h,'let recap=null','function playerPanel()','awards.js')
+data['version']=39
+assert "artist['draw_hits']+=1" in g
+assert "u['likes'],u['hits'],u['draw_hits']]" in g
 assert '请等待所有玩家准备' in g and 'readyControls(s,done)' in h
 assert 'aiCutoffSel' in h and "ai_cutoff=r['ai_cutoff']" in g
 assert 'bulletView(s)' in h and "add_bullet(r,AI" in g

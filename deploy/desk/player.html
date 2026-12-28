@@ -77,7 +77,7 @@ function playerPanel(){
 async function showStats(name){
  const dialog=document.createElement('dialog')
  dialog.style.width='min(410px,90vw)'
- dialog.innerHTML='<h2>我的战绩</h2><strong></strong><div role="status" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">正在读取…</div><p>仅统计已结算的对局。每人作画一次算一轮，观战不计入战绩。</p><button autofocus>返回大厅</button>'
+ dialog.innerHTML='<h2>我的战绩</h2><strong></strong><div role="status" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">正在读取…</div><p>仅统计已结算的对局。每人作画一次算一轮，观战不计入战绩。自己的画被玩家或 AI 猜中，每题只计一次。两项题数从 V38 起统计。</p><button autofocus>返回大厅</button>'
  dialog.querySelector('strong').textContent=name
  dialog.querySelector('button').onclick=()=>dialog.close()
  dialog.onclose=()=>dialog.remove()
@@ -88,7 +88,7 @@ async function showStats(name){
   const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'stats'})})).json()
   if(r.error)throw Error(r.error)
   grid.replaceChildren()
-  for(const [label,key,color] of [['参与对局','games','#fff0bb'],['总轮次','rounds','#d9efff'],['累计得分','score','#ebe4ff'],['获赞次数','likes','#ffdfdc']]){
+  for(const [label,key,color] of [['参与对局','games','#fff0bb'],['总轮次','rounds','#d9efff'],['累计得分','score','#ebe4ff'],['获赞次数','likes','#ffdfdc'],['答对题目数','hits','#d5f6e4'],['被猜对题目数','draw_hits','#ffe5ca']]){
    const tile=document.createElement('div')
    tile.style.cssText='padding:10px;border-radius:16px;background:'+color
    tile.textContent=label

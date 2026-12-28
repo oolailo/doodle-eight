@@ -91,8 +91,8 @@ async function load(){
  const table=(headers,rows)=>rows.length?'<table><thead><tr>'+headers.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<div class="empty">没有符合条件的记录</div>'
  const action=(i,a,label)=>'<button data-i="'+i+'" data-a="'+a+'">'+label+'</button>'
  if(tab==='players'){
-  $('info').textContent='战绩仅统计已结算的对局，观战不计入。停用账号会撤销登录，保留历史战绩。'
-  const stats=x=>[['games','对局'],['rounds','轮次'],['score','得分'],['likes','获赞']].map(([k,label])=>'<span style="display:inline-block;margin-right:12px;white-space:nowrap"><small>'+label+'</small> <b>'+x[k].toLocaleString()+'</b></span>').join('')
+  $('info').textContent='战绩仅统计已结算的对局，观战不计入。答对和被猜对题数从 V38 起统计，同一幅画只计一次被猜对。停用账号会撤销登录，保留历史战绩。'
+  const stats=x=>[['games','对局'],['rounds','轮次'],['score','得分'],['likes','获赞'],['hits','答对题目数'],['draw_hits','被猜对题目数']].map(([k,label])=>'<span style="display:inline-block;margin-right:12px;white-space:nowrap"><small>'+label+'</small> <b>'+x[k].toLocaleString()+'</b></span>').join('')
   $('rows').innerHTML=table(['昵称 / 账号名','注册与最近登录','累计战绩','账号状态与操作'],list.map((x,i)=>
    '<tr><td><b>'+esc(x.nickname)+'</b><br><small>账号：'+esc(x.name)+'</small></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
  }else if(tab==='feedback'){
