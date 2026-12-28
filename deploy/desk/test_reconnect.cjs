@@ -52,6 +52,31 @@ async function test(){
  context.session=room;reply=null
  context.send('leave');await settle()
  assert.equal(context.session,null)
+ const input={select(){}},save={},error={},cancel={}
+ const form={elements:{title:input},querySelector:q=>q==='p'?error:q==='[type=submit]'?save:cancel}
+ const modal={setAttribute(){},querySelector:()=>form,showModal(){this.open=true},close(){this.open=false}}
+ context.document.createElement=()=>modal
+ context.$=id=>id==='roomEditor'?(modal.open?modal:null):message
+ context.session=room
+ context.state={...room,host:true,phase:'wait',title:'原房间'}
+ vm.runInContext(code.slice(code.indexOf('function renameRoom(){'),code.indexOf('function readyControls(')),context)
+ context.renameRoom()
+ assert(modal.open)
+ assert.equal(input.value,'原房间')
+ const submit=()=>form.onsubmit({preventDefault(){}})
+ input.value='   ';submit()
+ assert.match(error.textContent,/20/)
+ input.value=' 新房间 '
+ reply={error:'修改失败'};submit();await settle()
+ assert.equal(error.textContent,'修改失败')
+ assert.equal(input.readOnly,false)
+ assert(modal.open)
+ reply={...context.state,title:'新房间'}
+ submit();await settle()
+ assert.equal(requests.at(-1).a,'room_title')
+ assert.equal(requests.at(-1).title,'新房间')
+ assert.equal(context.state.title,'新房间')
+ assert(!modal.open)
  console.log('PASS reconnect')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

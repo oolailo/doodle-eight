@@ -57,6 +57,7 @@ async function pump(){
    s=await response.json()
    if(!s.error&&q.a!=='leave'&&(!s.code||!s.key||!Array.isArray(s.players)))throw Error('invalid room')
   }catch(e){
+   if(q.a==='room_title'||queue.some(x=>x.a==='room_title'))$('roomEditor')?.finish('连接中断，请重连后核对房间名')
    if(q.a==='leave'||queue.some(x=>x.a==='leave')){location.hash='';home()}
    else if(session)disconnected()
    else{
@@ -66,6 +67,7 @@ async function pump(){
    return
   }
   if($('config').open)$('settingError').textContent=s.error||''
+  if(q.a==='room_title')$('roomEditor')?.finish(s.error||(s.title!==q.title?'房间名未更新，请重试':''))
   if(s.error){
    if(q.a==='ink'){rev=-1;offset=0;active=null;points=[]}
    if(s.error.includes('过期')){queue=[];rev=-1;offset=0}

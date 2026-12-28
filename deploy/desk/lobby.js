@@ -154,10 +154,42 @@ function visibilityControls(s){
  return '<div class="bank row" style="flex-wrap:wrap"><b>'+title+'</b><button onclick="showFriends()">邀请好友</button>'+(s.host?'<button onclick="renameRoom()">修改房间名</button><button onclick="send(\'visibility\',{public:'+(!s.public)+'})">切换为'+(s.public?'私人房':'公共房')+'</button>':'')+'</div>'
 }
 function renameRoom(){
- const title=prompt('房间名（1–20 个字符）',state.title)?.trim()
- if(!title||title===state.title)return
- if([...title].length>20)return alert('房间名最多 20 个字符')
- send('room_title',{title})
+ if(!state?.host||$('roomEditor'))return
+ const key=state.key,modal=document.createElement('dialog')
+ modal.id='roomEditor'
+ modal.setAttribute('aria-labelledby','roomEditorTitle')
+ modal.innerHTML=`<form style="text-align:left">
+  <h2 id="roomEditorTitle">修改房间名</h2>
+  <label>房间名<input name="title" autocomplete="off" placeholder="输入 1–20 个字符" style="display:block;width:100%;font-size:16px;margin-top:6px"></label>
+  <p role="alert" style="color:#b12b27"></p>
+  <div class="row"><button type="button">取消</button><button type="submit" style="background:#ffcf36">保存</button></div>
+ </form>`
+ const form=modal.querySelector('form'),input=form.elements.title
+ const message=form.querySelector('p'),save=form.querySelector('[type=submit]')
+ input.value=state.title
+ form.querySelector('[type=button]').onclick=()=>modal.close()
+ modal.onclose=()=>modal.remove()
+ modal.finish=error=>{
+  if(!error)return modal.close()
+  save.disabled=false
+  input.readOnly=false
+  message.textContent=error
+ }
+ form.onsubmit=e=>{
+  e.preventDefault()
+  if(save.disabled)return
+  const title=input.value.trim()
+  if(!title||[...title].length>20)return modal.finish('房间名需为 1–20 个字符')
+  if(state?.key!==key||!state.host)return modal.finish('房主已变化，请关闭窗口')
+  if(title===state.title)return modal.finish('请输入新的房间名')
+  if(failures)return modal.finish('正在重连，请稍后再试')
+  save.disabled=input.readOnly=true
+  message.textContent='正在保存…'
+  send('room_title',{title})
+ }
+ document.body.appendChild(modal)
+ modal.showModal()
+ input.select()
 }
 function readyControls(s,done){
  const others=s.players.filter(u=>!u[5])
