@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>管理员验证 · 涂鸦派对</title>
+<style>body{background:#f6f6fb;color:#23213b;font:16px/1.6 system-ui;margin:0}main{max-width:360px;margin:12vh auto;padding:28px;background:white;border-radius:20px;box-shadow:0 8px 38px #23213b10}button{border:0;border-radius:12px;background:#6540d8;color:white;padding:12px 18px;font:inherit;cursor:pointer}a{display:block;color:#6540d8;margin-top:22px}strong{display:block;font:700 25px monospace;letter-spacing:2px}</style>
+<main><h2>管理员验证</h2><p id="status">仅限已授权的管理员设备访问。玩家账号没有管理权限。</p><strong id="code"></strong><button id="pair">获取设备配对码</button><a href="/">返回游戏大厅</a></main>
+<script>
+const button=document.getElementById('pair'),message=document.getElementById('status'),code=document.getElementById('code')
+async function call(op){
+ const r=await (await fetch('/desk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op})})).json()
+ if(r.error)throw Error(r.error)
+ return r
+}
+button.onclick=async()=>{
+ if(code.textContent){await navigator.clipboard.writeText(code.textContent);button.textContent='已复制';return}
+ button.disabled=true
+ try{
+  const r=await call('pair')
+  if(r.ok)return location.reload()
+  if(!r.code)throw Error('请刷新页面重试')
+  code.textContent=r.code
+  message.textContent='请由服务器管理员核实设备并批准配对。配对码 10 分钟内有效。'
+  button.textContent='复制配对码'
+  const end=Date.now()+600000
+  async function poll(){
+   try{if((await call('status')).ok)return location.reload()}catch{}
+   if(Date.now()<end)setTimeout(poll,4500);else location.reload()
+  }
+  setTimeout(poll,4000)
+ }catch(e){message.textContent=e.message}finally{button.disabled=false}
+}
+</script></html>

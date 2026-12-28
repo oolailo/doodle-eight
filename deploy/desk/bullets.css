@@ -10,17 +10,9 @@
 .bulletTools #quick[open] summary:after{content:' ▾'}
 .bulletTools #quick div{position:absolute;bottom:calc(100% + 8px);left:0;right:0;z-index:5;background:#fffefa;border:2px solid #242333;border-radius:16px;box-shadow:3px 4px #242333;padding:10px;overscroll-behavior:contain}
 .bulletTools #quick button{white-space:normal}
-@container(max-width:440px){
- .bulletTools #quick summary{font-size:0;padding:6px}
- .bulletTools #quick summary:before{content:'💬';font-size:16px}
- .bulletTools input{font-size:16px}
-}
-.bulletTools input{padding:8px 6px}
 .bulletTools button{white-space:nowrap;padding:8px 6px;font-size:14px}
 .bulletTools button[aria-pressed=true]{background:#ebe4ff}
-.bulletTools>button:last-child:not(:first-child){background:#ffda55}
 @media(orientation:landscape) and (max-height:600px),(orientation:landscape) and (pointer:coarse){
  .bulletTools{flex-wrap:wrap}
- .bulletTools input{order:-1;flex-basis:100%}
  .bulletLayer{align-self:center;justify-self:center;width:min(100cqw,166.66cqh);height:min(60cqw,100cqh);inset:0}
 }

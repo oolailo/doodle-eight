@@ -154,7 +154,19 @@ if data['version']<36:
  i=h.index("${s.host?",h.index("send('leave')\">离开房间"))
  h=h[:i]+'${readyControls(s,done)}'+h[h.index('</article>',i):]
 h=embed(h,'function lobbyMarkup()' if 'function lobbyMarkup()' in h else 'function home(){','function home(){','lobby.js')
-data['version']=36
+if data['version']<37:
+ g=g.replace("   return self.send(ADMIN.encode(),'text/html')","""   match=re.search(r'(?:^|; *)__Host-desk=([0-9a-f]{64})(?:;|$)',self.headers.get('Cookie',''))
+   allowed=False
+   if match:
+    device=hashlib.sha256(match[1].encode()).hexdigest()
+    allowed=enqueue(dict(op='status',device=device)).get('ok') is True
+   return self.send((ADMIN if allowed else ADMIN_LOGIN).encode(),'text/html')""")
+ g=g.replace("  if getattr(self,'issue',False):","  if getattr(self,'issue',False):\n   self.issue=False")
+ g=g.replace("ADMIN=","ADMIN_LOGIN=''\nADMIN=",1)
+login_page=(base/'admin_login.html').read_text(encoding='utf8')
+g='\n'.join('ADMIN_LOGIN='+repr(login_page) if line.startswith('ADMIN_LOGIN=') else line for line in g.split('\n'))
+assert 'ADMIN if allowed else ADMIN_LOGIN' in g and '弹幕聊天' not in h
+data['version']=37
 assert '请等待所有玩家准备' in g and 'readyControls(s,done)' in h
 assert 'aiCutoffSel' in h and "ai_cutoff=r['ai_cutoff']" in g
 assert 'bulletView(s)' in h and "add_bullet(r,AI" in g

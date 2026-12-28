@@ -28,9 +28,9 @@ function bulletView(s){
  if(bulletRoom!==s.key){bulletRoom=s.key;bulletSeq=0;clearBullets()}
  if(sheet!==bulletLayer.parentNode){
   sheet.appendChild(bulletLayer)
-  const form=document.createElement('form')
+  const form=document.createElement('div')
   form.className='row bulletTools'
-  form.innerHTML='<button type="button" aria-label="显示弹幕"></button>'+(s.watching?'':'<input aria-label="弹幕聊天" placeholder="发弹幕，不参与猜题" autocomplete="off" maxlength="40"><button>发弹幕</button>')
+  form.innerHTML='<button type="button" aria-label="显示弹幕"></button>'
   const toggle=form.querySelector('button')
   if(!s.watching){
    const quick=$('quick')
@@ -53,14 +53,6 @@ function bulletView(s){
    try{localStorage.setItem('hideBullets',bulletMuted?'1':'0')}catch{}
   }
   update()
-  form.onsubmit=e=>{
-   e.preventDefault()
-   const input=form.querySelector('input')
-   if(!input?.value.trim())return
-   if(bulletMuted)toggle.click()
-   send('bullet',{text:input.value.trim(),picture:state.picture})
-   input.value=''
-  }
   $('chat').after(form)
  }
  for(const item of s.bullets||[]){

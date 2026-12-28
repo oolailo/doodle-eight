@@ -6,7 +6,9 @@ root=Path(__file__).resolve().parent
 game=Path('/srv/doodlebox/1/current/game.py')
 db=sqlite3.connect(root/'reviews.db',timeout=5)
 db.row_factory=sqlite3.Row
+db.execute("attach database ? as authdb",(str(root/'player_sessions.db'),))
 db.executescript("""
+CREATE TABLE IF NOT EXISTS authdb.sessions(digest TEXT PRIMARY KEY,name TEXT,expires INTEGER);
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS match_stats(
  name TEXT COLLATE NOCASE NOT NULL, match_id TEXT NOT NULL,
@@ -96,7 +98,17 @@ def request(d):
   return {'ok':True}
  if op=='player_stats':
   return player_stats(d['name'])
- if op in ('player_register','player_login'):return player_login(d)
+ if op in ('player_register','player_login'):
+  result=player_login(d)
+  run('delete from authdb.sessions where expires<=? or digest=?',now,d['previous'])
+  run('insert into authdb.sessions values(?,?,?)',d['digest'],result['name'],now+86400)
+  return result
+ if op=='player_restore':
+  row=one('select p.name,p.nickname,s.expires from authdb.sessions s join players p on p.name=s.name where s.digest=? and s.expires>? and p.disabled=0',d['digest'],now)
+  return dict(row) if row else {'name':''}
+ if op=='player_logout':
+  run('delete from authdb.sessions where digest=?',d['digest'])
+  return {'ok':True}
  if op=='player_rename':
   name=d['name']
   nickname=check_nickname(d.get('nickname'),name)
@@ -127,6 +139,7 @@ def request(d):
   row=one('select name,disabled from players where name=?',d['name'])
   require(row and type(d['disabled']) is bool and row['disabled']!=d['disabled'],'账号状态已变化，请刷新')
   run('update players set disabled=? where name=?',d['disabled'],row['name'])
+  if d['disabled']:run('delete from authdb.sessions where name=?',row['name'])
   log('停用账号' if d['disabled'] else '恢复账号',row['name'],dev)
   return {'ok':True,'name':row['name']}
  if op=='vote_state':

@@ -70,6 +70,23 @@ def recover_seat(room,d,token,account):
 def player_account(req,d):
  require(req.headers.get('Origin')=='https://blueme-game.duckdns.org','请求来源有误')
  action=d['action']
+ token=player_token(req)
+ digest=hashlib.sha256(token.encode()).hexdigest()
+ if action=='logout':
+  if token:
+   result=enqueue(dict(op='player_logout',digest=digest))
+   require(result.get('ok'),'退出未完成，请重试')
+  with lock:player_sessions.pop(token,None)
+  req.player_cookie=''
+  return {'name':''}
+ if action=='status' and token and token not in player_sessions:
+  restored=enqueue(dict(op='player_restore',digest=digest))
+  if restored.get('error'):return restored
+  if restored.get('name'):
+   with lock:
+    player_sessions[token]=(restored['name'],time.monotonic()+restored['expires']-time.time())
+    nicknames[restored['name']]=restored['nickname']
+  else:req.player_cookie=''
  if action=='lobby':
   with lock:
    _,account=player_identity(req)
@@ -82,7 +99,6 @@ def player_account(req,d):
   if result.get('nickname'):
    with lock:nicknames[name]=result['nickname']
   return result
- token=player_token(req)
  now=time.monotonic()
  with lock:
   for k,(_,expiry) in list(player_sessions.items()):
@@ -90,10 +106,6 @@ def player_account(req,d):
   if action=='status':
    name=player_sessions.get(token,('',0))[0]
    return dict(name=name,nickname=nicknames.get(name,''),rooms=resume_list(name) if name else [])
-  if action=='logout':
-   player_sessions.pop(token,None)
-   req.player_cookie=''
-   return {'name':''}
   require(action in ('login','register'),'无效操作')
   name=d['name'].strip()
   password=d['password']
@@ -101,11 +113,13 @@ def player_account(req,d):
   while attempts and attempts[0][0]<=now-60:attempts.popleft()
   require(len(attempts)<60 and sum(n==name.lower() for _,n in attempts)<6,'尝试过于频繁，请一分钟后再试')
   attempts.append((now,name.lower()))
- result=enqueue(dict(op='player_'+action,name=name,password=password,nickname=d.get('nickname',name)))
+ fresh=secrets.token_hex(32)
+ result=enqueue(dict(op='player_'+action,name=name,password=password,nickname=d.get('nickname',name),
+                     digest=hashlib.sha256(fresh.encode()).hexdigest(),previous=digest))
  if result.get('name'):
   with lock:
    player_sessions.pop(token,None)
-   req.player_cookie=secrets.token_hex(32)
+   req.player_cookie=fresh
    nicknames[result['name']]=result['nickname']
    player_sessions[req.player_cookie]=(result['name'],time.monotonic()+86400)
    result['rooms']=resume_list(result['name'])

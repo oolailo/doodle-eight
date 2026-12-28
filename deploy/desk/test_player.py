@@ -45,6 +45,9 @@ def test_player():
    rejected(login,b,'register','alice')
    rejected(login,b,'login','Alice','wrong password')
    assert login(b,'register','Bob')['name']=='Bob'
+   game['player_sessions'].clear()
+   assert account(a,dict(action='status'))['nickname']=='小画家'
+   assert account(b,dict(action='status'))['name']=='Bob'
    room=play(a,dict(a='create',name='fake'))
    assert room['players'][0][0]=='小画家' and 'Alice' not in json.dumps(room)
    joined=play(b,dict(a='join',code=room['code']))
@@ -64,8 +67,9 @@ def test_player():
    live=game['rooms'][code]
    live.update(phase='play',picture='preview',word='Apple',until=10**12,hint_at=10**12,turn=0,spicy=True,joked=False)
    rejected(play,a,dict(poll,a='bullet',picture='preview',text='A pp le'))
-   result=play(a,dict(poll,a='bullet',picture='preview',text='加油！'))
-   assert not result['chat'] and result['bullets'][0][2]=='加油！'
+   rejected(play,a,dict(poll,a='bullet',picture='preview',text='加油！'))
+   result=play(a,dict(poll,a='phrase',picture='preview',index=1,text='忽略自定义文本'))
+   assert not result['chat'] and result['bullets'][0][2]==game['phrases'][1]
    rejected(play,a,dict(poll,a='bullet',picture='preview',text='too soon'))
    play(b,dict(poll,key=list(live['players'])[1],a='phrase',picture='preview',index=0))
    game['quip'](live,'fast')
@@ -104,6 +108,7 @@ def test_player():
    live['watchers'][snap['key']]['seen']-=31
    assert play(viewers[0],watch)['watchers'][3]=='Guest0'
    account(a,dict(action='logout'))
+   assert not account(a,dict(action='status'))['name']
    rejected(play,a,poll)
    assert login(a,'login','alice')['nickname']=='小画家'
    assert account(a,dict(action='rename',name='Bob',nickname='Alice'))['name']=='Alice'
