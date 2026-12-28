@@ -26,7 +26,13 @@ shared=source('users/account.js')+'\n'+source('users/friends.js')
 catalog=json.loads(source('party/games.json'))
 def template(name):
  return source(name).replace('/* THEME */',source('shared/theme.css')).replace('/* SHARED */',shared)
-relay=template('games/relay/index.html').replace('/* STYLE */',source('games/relay/style.css')).replace('/* RELAY */',source('games/relay/game.js')+'\n'+source('games/relay/end.js'))
+mix=source('shared/difficulty.js')
+# Share the original game's palette and shape renderer with the relay canvas.
+palette=h[h.index("palette=['#242333"):].splitlines()[0]
+paint=h[h.index('function paint([c,w,x,y,'):h.index('function flush()',h.index('function paint([c,w,x,y,'))]
+board=source('games/relay/board.js').replace('/* PALETTE */','const '+palette).replace('/* PAINT */',paint)
+relay_js='\n'.join([mix,board,source('games/relay/settings.js'),source('games/relay/game.js'),source('games/relay/end.js')])
+relay=template('games/relay/index.html').replace('/* STYLE */',source('games/relay/style.css')).replace('/* RELAY */',relay_js)
 home=template('party/home.html').replace('/* CATALOG */',json.dumps(catalog,ensure_ascii=False).replace('<',r'\u003c'))
 server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
 g=g[:g.index('# Sessions live' if '# Sessions live' in g else 'class Handler(')]+server+g[g.index('class Handler('):]
@@ -219,7 +225,8 @@ assert "memberMenu('player'," in h and "icons[p[i][3]]+memberName" in h
 if data['version']<49:
  g=g.replace("else 4096))", "else 32768 if self.path=='/game' else 4096))")
  g=g.replace("    busy=any(r['phase']", "    busy=relay_busy() or any(r['phase']")
-data['version']=49
+h=h[:h.index('function splitMix(')]+mix+h[h.index('function previewMix('):]
+data['version']=50
 if '  sync_categories(d)' not in g:
  g=g.replace("  hidden=set(d['hidden'])","  hidden=set(d['hidden'])\n  sync_categories(d)")
  g=g.replace("def draw(r,n):","def draw(r,n):\n refresh_categories(r)")

@@ -11,40 +11,22 @@ function review(s){
  $('work').innerHTML=html+'</div>'
  if($('screen'))draw($('screen'),chain[visible%2?visible-2:visible-1].value)
  if(visible<chain.length)return
+ const final=chain.at(-1).value
  const vote=document.createElement('div')
+ vote.className='vote center'
+ vote.innerHTML='<h2>原题「'+esc(chain[0].value)+'」 → 最终结果「'+esc(final||'未作答')+'」</h2>'
  $('work').append(vote)
- if(s.submitted){vote.innerHTML='<p>已投票，等待其他人完成。</p>';return}
- const ballot=[]
- vote.innerHTML='<h2>你觉得猜对了吗？</h2><p>比较每幅画的任务词和对应猜词。</p>'
- for(let i=2;i<chain.length;i+=2){
-  const row=document.createElement('div'),index=ballot.length
-  row.className='vote'
-  row.innerHTML='<b>'+name(chain[i].by)+' · '+esc(chain[i-2].value||'自由创作')+' → '+esc(chain[i].value||'未作答')+'</b>'
-  if(chain[i-1].value)row.innerHTML+='<details><summary>看画作</summary>'+board('peek'+i)+'</details>'
-  vote.append(row)
-  if(chain[i-1].value)draw($('peek'+i),chain[i-1].value)
-  if(!chain[i-2].value||!chain[i-1].value||!chain[i].value){
-   ballot.push(0);row.insertAdjacentHTML('beforeend','<p>本棒有空缺，不计票</p>');continue
-  }
-  ballot.push(null)
-  const options=document.createElement('div')
-  options.className='row'
-  for(const [label,v] of [['✓ 对',1],['✕ 错',-1],['弃权',0]]){
-   const b=document.createElement('button');b.textContent=label
-   b.onclick=()=>{
-    ballot[index]=v
-    for(const child of options.children)child.setAttribute('aria-pressed',child===b)
-    $('cast').disabled=ballot.includes(null)
-   }
-   options.append(b)
-  }
-  row.append(options)
+ if(s.submitted){vote.insertAdjacentHTML('beforeend','<p>已提交，等待其他玩家。</p>');return}
+ if(!final)vote.insertAdjacentHTML('beforeend','<p>最后一棒未作答，本题不计票。</p>')
+ const options=document.createElement('div')
+ options.className='row'
+ for(const [label,value] of (final?[['✓ 对',1],['✕ 错',-1]]:[['继续',0]])){
+  const b=document.createElement('button')
+  b.textContent=label
+  b.onclick=()=>act('submit',{value})
+  options.append(b)
  }
- const submit=document.createElement('button')
- submit.className='primary';submit.textContent='提交本题投票';submit.id='cast'
- submit.disabled=ballot.includes(null)
- submit.onclick=()=>act('submit',{value:ballot})
- vote.append(submit)
+ vote.append(options)
 }
 function gallery(s){
  const done=s.phase==='done',work=$('work')
@@ -82,18 +64,19 @@ function gallery(s){
  work.insertAdjacentHTML('beforeend','<h2 style="margin-top:20px">接龙回顾</h2>')
  s.chains.forEach((chain,c)=>{
   const details=document.createElement('details')
-  details.innerHTML='<summary>'+(c+1)+' · '+esc(chain[0].value)+' → '+esc(chain.at(-1).value||'未作答')+'</summary>'
+  const [yes,no]=s.results[c]
+  const result=!yes&&!no?'未计票':yes===no?'有争议':yes>no?'猜对了':'猜错了'
+  details.innerHTML='<summary>'+(c+1)+' · '+esc(chain[0].value)+' → '+esc(chain.at(-1).value||'未作答')+' <span class="tag">'+result+' · 对 '+yes+' / 错 '+no+'</span></summary>'
   work.append(details)
   details.ontoggle=()=>{
    if(!details.open||details.childElementCount>1)return
    for(let i=2;i<chain.length;i+=2){
-    const [yes,no]=s.results[c][i/2-1],art=chain[i-1],guess=chain[i]
-    const result=!yes&&!no?'未计票':yes===no?'有争议':yes>no?'猜对了':'猜错了'
+    const art=chain[i-1],guess=chain[i]
     const row=document.createElement('div')
     row.className='vote'
     row.innerHTML='<b>'+esc(s.players[art.by].nick)+' 画「'+esc(chain[i-2].value||'自由创作')+'」</b>'+
       (art.value?board('recap'+c+'_'+i):'<p>未交画</p>')+
-      '<p>'+esc(s.players[guess.by].nick)+' 猜「'+esc(guess.value||'未作答')+'」</p><span class="tag">'+result+' · 对 '+yes+' / 错 '+no+'</span>'
+      '<p>'+esc(s.players[guess.by].nick)+' 猜「'+esc(guess.value||'未作答')+'」</p>'
     details.append(row)
     if(art.value)draw(row.querySelector('canvas'),art.value)
    }
@@ -106,6 +89,7 @@ function display(data){
  const s=same?{...current,...data}:data
  const changed=!same||s.submitted!==current.submitted||s.visible!==current.visible||s.host!==current.host&&s.phase==='done'
  current=s
+ if(s.phase!=='wait'||!s.host)$('relaySettings')?.close()
  $('playerPanel').hidden=$('playerLobby').hidden=true
  const play=$('play')
  play.hidden=false
@@ -115,6 +99,7 @@ function display(data){
   if(play.dataset.last===markup)return
   play.dataset.last=markup;play.innerHTML=markup
   $('invite').onclick=showFriends
+  if(s.host)$('editRelay').onclick=()=>openRelaySettings(current)
   $('start').onclick=()=>s.host?act('start'):act('ready',{ready:!s.players[s.me].ready})
  }else{
   play.dataset.last=''

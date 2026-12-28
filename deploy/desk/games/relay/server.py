@@ -1,6 +1,18 @@
 """Drawing relay. All room operations run under the shared game lock."""
 relay_rooms={}
 RELAY_LIMIT=8
+RELAY_TIMES={'draw':[30,60,90,120,180,300],'guess':[10,15,20,30,45,60,90,120]}
+
+def relay_settings(r,d):
+ for field,choices in RELAY_TIMES.items():
+  require(type(d.get(field)) is int and d[field] in choices,'请选择有效的画图和猜词时间')
+ level=d.get('difficulty')
+ require(type(level) is int and 0<=level<=100,'难度设置无效')
+ cats=d.get('cats')
+ available=relay_categories()
+ require(type(cats) is list and 0<len(cats)<=len(available) and all(c in available for c in cats)
+         and len(set(cats))==len(cats),'请至少选择一个可用分类，分类变更后请重新打开设置')
+ r.update(draw=d['draw'],guess=d['guess'],difficulty=level,cats=None if len(cats)==len(available) else cats)
 
 def relay_busy():
  return any(r['phase'] not in ('wait','done') and time.monotonic()-r['last']<90 for r in relay_rooms.values())
@@ -55,19 +67,28 @@ def relay_invite(req,d,friends,now):
 
 def relay_phase(r,phase,now):
  r.update(phase=phase,answers={},stamp=secrets.token_hex(8),started=now)
- duration={'draw':90,'guess':30,'review':3*(r['steps']+1)+35,'best':45}
+ duration={'draw':r['draw'],'guess':r['guess'],'review':3*(r['steps']+1)+35,'best':45}
  r['deadline']=now+duration.get(phase,0)
 
 def relay_art(value):
- # Each stroke is [colour, width, x, y, ...] on an 800 x 480 board.
+ # Same drawing commands as draw, scaled to an 800 x 480 board.
  require(type(value) is list and 1<=len(value)<=300,'请先作画，最多 300 笔')
- total=0
+ total=fills=0
  for line in value:
-  require(type(line) is list and len(line)>=4 and len(line)%2==0 and
-          all(type(v) is int and v>=0 for v in line) and line[0]<9 and line[1] in (4,9,18,32)
-          and max(line[2::2])<=800 and max(line[3::2])<=480,'画作格式有误')
+  require(type(line) is list and len(line)>=4 and all(type(v) is int and v>=0 for v in line),'画作格式有误')
   total+=len(line)
- require(total<=6000 and any(line[0]!=8 for line in value),'请画出内容，或减少笔画')
+  c=line[0]
+  if c==25:
+   require(len(line)==7,'复制格式有误')
+   _,x,y,w,h,dx,dy=line
+   require(w and h and x+w<=800 and y+h<=480 and dx<=800 and dy<=480,'复制范围有误')
+   continue
+  require(1<=line[1]<=60 and len(line)%2==0 and max(line[2::2])<=800 and max(line[3::2])<=480,'画作格式有误')
+  if c in (7,8,9,10,23,24):
+   require(len(line)==8 and line[6]<19 and line[7]<=1,'图形格式有误')
+   fills+=c==10
+  else:require(c<=6 or 11<=c<=22,'画笔颜色有误')
+ require(fills<=10 and total<=6000 and any(line[0] not in (6,25) for line in value),'请画出内容，或减少笔画')
  return value
 
 def relay_record(r):
@@ -84,7 +105,8 @@ def relay_record(r):
      best+=int(key in r['winners'])
     else:
      guesses+=1
-     a,b=r['results'][c][i//2-1]
+     if i!=len(chain)-1:continue
+     a,b=r['results'][c]
      yes+=a;no+=b;correct+=int(a>b)
   rows.append([user,art,guesses,correct,yes,no,likes,best])
  ref=secrets.token_hex(16)
@@ -108,8 +130,7 @@ def relay_advance(r,now):
   else:relay_phase(r,'guess' if phase=='draw' else 'draw',now)
  elif phase=='review':
   chain=r['chains'][r['index']]
-  r['results'].append([[sum(ballot[i]==vote for ballot in answers.values()) for vote in (1,-1)]
-                       if all(x['value'] for x in chain[2*i:2*i+3]) else [0,0] for i in range(r['steps']//2)])
+  r['results'].append([sum(v==vote for v in answers.values()) for vote in (1,-1)] if chain[-1]['value'] else [0,0])
   r['index']+=1
   if r['index']<n:relay_phase(r,'review',now)
   else:relay_phase(r,'best',now)
@@ -130,7 +151,8 @@ def relay_submit(r,user,d,now):
   value=value.strip()
  elif phase=='review':
   require(now-r['started']>=3*r['steps'],'请看完本条接龙')
-  require(type(value) is list and len(value)==r['steps']//2 and all(type(x) is int and x in (-1,0,1) for x in value),'请逐项投票')
+  final=r['chains'][r['index']][-1]['value']
+  require(type(value) is int and value in ((1,-1) if final else (0,)),'请判断最终结果对错')
  elif phase=='best':
   eligible={str(c)+'-'+str(i) for c,chain in enumerate(r['chains']) for i in range(1,len(chain),2)
             if chain[i]['value'] and chain[i]['by']!=list(r['people']).index(user)}
@@ -146,7 +168,11 @@ def relay_view(code,r,user,d,now):
  host=relay_host(r,now)
  state=dict(code=code,title=r['title'],public=r['public'],phase=phase,me=me,host=host==user,hostIndex=list(people).index(host),
             players=[dict(nick=p['nick'],online=now-p['seen']<15,ready=p['ready']) for p in people.values()])
- if phase=='wait':return state
+ if phase=='wait':
+  available=relay_categories()
+  state.update(draw=r['draw'],guess=r['guess'],difficulty=r['difficulty'],times=RELAY_TIMES,
+               available=available,cats=[c for c in available if r['cats'] is None or c in r['cats']])
+  return state
  state.update(stamp=r['stamp'],step=r['step'],steps=r['steps'],index=r['index'],count=len(r['answers']),
               submitted=user in r['answers'],left=max(0,int(r['deadline']-now+.999)))
  if phase=='review':state['visible']=min(r['steps']+1,1+int((now-r['started'])/3))
@@ -173,7 +199,7 @@ def relay_game(req,d):
   code=str(100000+secrets.randbelow(900000))
   while code in relay_rooms:code=str(100000+secrets.randbelow(900000))
   relay_rooms[code]=dict(title=nicknames[user]+'的接龙',public=d.get('public') is True,
-                         phase='wait',people={},last=now)
+                         phase='wait',people={},last=now,draw=90,guess=30,difficulty=50,cats=None)
  r=relay_rooms.get(code)
  require(r,'接龙房间已失效')
  people=r['people']
@@ -189,14 +215,18 @@ def relay_game(req,d):
   if r['phase']=='wait':del people[user]
   else:people[user].update(seen=now-100,away=True)
   return {}
- if action=='ready':
+ if action=='settings':
+  require(host and r['phase']=='wait','只有房主可以在开局前修改设置')
+  relay_settings(r,d)
+ elif action=='ready':
   require(r['phase']=='wait','游戏已开始')
   people[user]['ready']=d.get('ready') is True
  elif action=='start':
   require(host and r['phase']=='wait' and len(people)>=3,'至少三人，由房主开局')
   require(all(now-p['seen']<15 and (u==user or p['ready']) for u,p in people.items()),'请等待所有玩家上线并准备')
   n=len(people)
-  r.update(chains=[[dict(value=w)] for w in sample_words(n)],steps=n+n%2,step=0,index=0,results=[])
+  words=sample_words(n,r['cats'],r['difficulty'])
+  r.update(chains=[[dict(value=w)] for w in words],steps=n+n%2,step=0,index=0,results=[])
   relay_phase(r,'draw',now)
  elif action=='submit':relay_submit(r,user,d,now)
  elif action=='again':

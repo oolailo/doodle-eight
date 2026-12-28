@@ -21,9 +21,25 @@ setTimeout(()=>{
  check(profile?.nickname==='画家'&&!$('playerLobby').hidden,'login')
  fits()
  const base={code:'123456',title:'画家的接龙',players:['甲','乙','丙','丁'].map(nick=>({nick,online:true,ready:true})),
+   draw:90,guess:30,difficulty:50,cats:['成语','自然','动物'],available:['成语','自然','动物'],times:{draw:[60,90,120],guess:[15,30,60]},
    host:true,hostIndex:0,me:0,steps:4,count:0,left:90,step:0,index:0}
  const stage=(phase,data)=>display({...base,phase,stamp:phase,...data})
  stage('wait',{});check(!$('start').disabled,'start');fits()
+ $('editRelay').click()
+ const modal=$('relaySettings'),form=modal.querySelector('form')
+ check(modal.open&&modal.scrollWidth<=modal.clientWidth+1,'settings layout')
+ form.elements.draw.value='120';form.elements.guess.value='15'
+ $('mixRange').value='100';$('mixRange').oninput()
+ check($('ratio').textContent.includes('困难 100%'),'difficulty')
+ $('categories').children[1].click();$('categories').children[3].click()
+ const saved=act
+ let settings
+ act=(action,d)=>{if(action==='settings')settings=d}
+ form.requestSubmit()
+ check(settings.cats.join()==='成语,动物'&&settings.difficulty===100&&settings.draw===120&&settings.guess===15,'settings save')
+ act=saved;modal.close()
+ stage('wait',{...settings,host:false})
+ check(!$('editRelay')&&$('play').textContent.includes('120 秒'),'member preview')
  stage('draw',{prompt:'长颈鹿'});fits()
  const c=$('board')
  c.setPointerCapture=()=>{}
@@ -32,18 +48,31 @@ setTimeout(()=>{
   c.dispatchEvent(new PointerEvent(type,{pointerId:1,clientX:pos.left+x,clientY:pos.top+x,button:0}))
  const calls=[]
  act=(a,d)=>calls.push(d.value)
+ check($('palette').children.length===19,'palette')
+ const clickTool=k=>document.querySelector('[data-tool="'+k+'"]').click()
+ const drag=()=>{for(const [type,x] of [['pointerdown',85],['pointermove',130],['pointerup',130]])
+  c.dispatchEvent(new PointerEvent(type,{pointerId:1,clientX:pos.left+x,clientY:pos.top+x,button:0}))}
+ $('palette').children[18].click()
+ for(const k of [9,7,23,24,8]){clickTool(k);drag()}
+ $('solidBtn').click();drag()
+ $('undo').click();$('redo').click()
+ clickTool(25);drag();drag()
+ clickTool(10);drag()
+ const original=c.toDataURL()
  $('submitArt').click()
  const ink=calls.pop()
  check(ink[0].length===6,'draw')
+ check(ink[6][6]===18&&ink[6][7]===1&&ink[7][0]===25&&ink[8][0]===10,'tools')
  stage('guess',{prompt:ink,step:1});fits()
+ check($('guessBoard').toDataURL()===original,'identical drawing')
  $('guess').value='鹿';$('guessForm').requestSubmit()
  check(calls.pop()==='鹿','guess')
  const chain=[{value:'长颈鹿'},{by:0,value:ink},{by:1,value:'鹿'},{by:2,value:ink},{by:3,value:'梅花鹿'}]
  for(let visible=1;visible<=5;visible++){stage('review',{chain,visible});fits()}
- check($('cast').disabled,'require verdict')
- for(const b of document.querySelectorAll('.vote button:first-child'))b.click()
- $('cast').click();check(calls.pop().join()==='1,1','votes')
- const galleryData={chains:[chain],results:[[[4,0],[2,2]]]}
+ const verdict=document.querySelector('.vote')
+ check(verdict.querySelectorAll('button').length===2&&verdict.textContent.includes('原题「长颈鹿」 → 最终结果「梅花鹿」'),'one verdict')
+ verdict.querySelectorAll('button')[1].click();check(calls.pop()===-1,'vote')
+ const galleryData={chains:[chain],results:[[4,0]]}
  stage('best',galleryData);fits()
  $('artList').children[1].click()
  $('previewArt').querySelector('.gold').click()

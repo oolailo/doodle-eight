@@ -37,4 +37,36 @@ canvas{width:100%;display:block;aspect-ratio:5/3;background:white;border:2px sol
 #frame{animation:arrive .24s ease-out}
 @keyframes arrive{from{opacity:.3;transform:translateY(8px)}}
 #msg:empty{margin:5px 0}
+.roomSummary{padding:14px;background:#f1ebff;border-radius:15px}
+.roomSummary p{margin:6px 0 0;overflow-wrap:anywhere}
+#relaySettings{max-height:88dvh;width:min(94vw,540px);padding:18px;overscroll-behavior:contain}
+#relaySettings h3{margin:16px 0 6px;font-size:16px}
+#relaySettings select{display:block;width:100%;margin-top:5px}
+.relayTimes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+#mixRange{accent-color:#764ad4;cursor:pointer;padding:0;min-height:32px}
+#mixColors{display:grid;height:9px;border-radius:8px;overflow:hidden;margin:6px 0}
+#categories{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px}
+#categories button{padding:7px 10px;font-size:14px;box-shadow:none}
+#categories [aria-pressed=true]{outline:none;background:#d6c5ff}
+#settingsError{color:#ab3029}
 @media(max-width:520px){.hero,.box,.card{padding:12px}.row{gap:7px}.seats{gap:5px}.seat{font-size:13px}.palette{gap:6px}.palette button{width:28px;height:28px}button,select{padding:8px;font-size:14px}.steps{gap:5px}.steps b{font-size:13px}.box h2{font-size:20px}}
+
+#brush{background:#f5f1ff;border-radius:16px;padding:10px;margin-bottom:10px;text-align:center}
+.shapes{display:grid;grid-template-columns:repeat(5,1fr) 2fr repeat(3,1fr);gap:6px}
+.shapes button,#brush .tools button{font-size:14px;padding:5px 2px;border-radius:10px;box-shadow:1px 2px #252337}
+.shapes [aria-pressed=true]{background:#ffda66;outline:none}
+#brush .palette{margin:7px auto;gap:9px}
+#brush .palette button{font-size:13px}
+#brush .tools label{display:flex;align-items:center;gap:4px;font-size:14px;flex:1}
+#widthSel{flex:1;width:0;min-width:0;padding:0;accent-color:#7546d2}
+#widthOut{width:2ch}
+#brush .tools button{padding-inline:8px}
+#hint:empty{display:none}
+@media(max-width:720px){
+ .shapes{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .shapes [data-tool="24"]{grid-column:span 2}
+ #brush .palette{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));max-width:380px;gap:8px 5px;justify-items:center}
+ #brush .palette button{width:min(100%,32px);height:auto;aspect-ratio:1}
+ #brush .tools button{padding-inline:4px}
+ #brush .tools label{min-width:105px}
+}
