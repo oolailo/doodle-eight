@@ -1,3 +1,17 @@
+def room_member(d,token,name):
+ room=rooms.get(d.get('code'))
+ require(room,'房间已失效')
+ watch_seats(room,time.monotonic())
+ players,watchers=room['players'],room['watchers']
+ seat=players.get(d.get('key')) or watchers.get(d.get('key'))
+ require(seat and seat['owner']==token and seat['account']==name,'请先进入房间')
+ watching=d.get('kind')=='watch'
+ group,field=(watchers,'id') if watching else (players,'order')
+ peer=next((u for u in group.values() if u[field]==d.get('target')),None)
+ require(peer and peer['name']==d.get('nickname'),'成员已变化，请重新选择')
+ require(peer['account']!=name,'不能添加自己')
+ return peer['account']
+
 def invite_to_game(req,d,friends,now):
  friend=next((f for f in friends if f['id']==d.get('id') and f['accepted']),None)
  require(friend,'请先成为好友')
@@ -122,8 +136,7 @@ def player_game(req,d):
   result['prepared']=[u['order'] for u in room['players'].values() if u.get('ready')]
   result['watchers']=watch_seats(room,time.monotonic())
   result['bullets']=recent_bullets(room)
-  if result['host']:
-   result['watchIds']={u['seat']:u['id'] for u in room['watchers'].values()}
+  result['watchIds']={u['seat']:u['id'] for u in room['watchers'].values()}
  return result
 
 def remove_member(room,d,now):
@@ -190,7 +203,8 @@ def watch_game(room,d,token,name,account):
  offset=d.get('offset',0) if d.get('rev')==room['rev'] else 0
  return dict(watching=True,title=room['title'],watchers=watch_seats(room,now),code=d['code'],key=key,
   phase=phase,turn=room['turn'],cycle=room['cycle'],rounds=room['rounds'],
-  players=[[u['name'],u['score']] for u in room['players'].values()],
+  watchMe=watchers[key]['seat'],watchIds={u['seat']:u['id'] for u in watchers.values()},
+  players=[[u['name'],u['score'],u['order']] for u in room['players'].values()],
   word=room['word'] if phase=='show' else '',category=room.get('category',''),
   left=max(0,int(room['until']-now+.99)),rev=room['rev'],lines=lines[offset:],
   win=room['win'],chat=room['chat'],bullets=recent_bullets(room))

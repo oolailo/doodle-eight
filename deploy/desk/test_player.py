@@ -87,6 +87,25 @@ def test_player():
    for i,v in enumerate(viewers):login(v,'register','Guest'+str(i))
    first=play(viewers[0],watch)
    spectator=dict(a='poll',code=code,key=first['key'])
+   def add_member(req,seat,kind,target,nickname):
+    return account(req,dict(action='friends',cmd='addMember',code=code,key=seat['key'],
+                            kind=kind,target=target,nickname=nickname,peer='OldUser'))
+   wid=first['watchIds'][first['watchMe']]
+   rejected(add_member,b,room,'watch',wid,'Guest0')
+   rejected(add_member,a,room,'player',room['players'][0][4],'小画家')
+   rejected(add_member,a,room,'watch','stale','Guest0')
+   rejected(add_member,a,room,'watch',wid,'Guest1')
+   account(viewers[0],dict(action='rename',nickname='新昵称'))
+   row=add_member(a,room,'watch',wid,'Guest0')['friends'][0]
+   assert row['nickname']=='新昵称' and not row['accepted'] and 'name' not in row
+   rejected(add_member,a,room,'watch',wid,'Guest0')
+   account(a,dict(action='friends',cmd='remove',id=row['id']))
+   account(viewers[0],dict(action='rename',nickname='Guest0'))
+   row=add_member(viewers[0],first,'player',first['players'][0][2],'小画家')['friends'][0]
+   assert row['nickname']=='小画家'
+   account(a,dict(action='friends',cmd='accept',id=row['id']))
+   rejected(add_member,a,room,'watch',wid,'Guest0')
+   account(a,dict(action='friends',cmd='remove',id=row['id']))
    rejected(play,viewers[1],spectator)
    rejected(play,viewers[0],dict(spectator,a='guess'))
    live=game['rooms'][code]
@@ -129,6 +148,7 @@ def test_player():
    live['phase']='show'
    assert play(viewers[0],spectator)['word']=='hidden'
    play(viewers[0],dict(spectator,a='leave'))
+   rejected(add_member,a,room,'watch',wid,'Guest0')
    assert play(viewers[4],watch)['watchers'][0]=='Guest4'
    live['watchers'][snap['key']]['seen']-=31
    assert play(viewers[0],watch)['watchers'][3]=='Guest0'

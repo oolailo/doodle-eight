@@ -207,7 +207,13 @@ if data['version']<41:
 start=g.index('\n',g.index("   return self.send(b'busy'"))
 g=g[:start]+"\n  self.send(party_page(self.path),'text/html')\n"+g[g.index(' def do_POST(self):',start):]
 g=g.replace("with lock:result=player_game(self,d)","with lock:result=selected_game(d)['play'](self,d)")
-data['version']=41
+if data['version']<42:
+ h=h.replace('点空位直接换座，点玩家申请互换','点空位换座，点玩家添加好友或申请换座')
+ h=h.replace("""${own||q||u&&!u[2]?'disabled':''} onclick="send('move',{seat:${i},target:${u?u[4]:0}})" """.strip(),
+             """${own||(!u&&q)?'disabled':''} onclick="${u?"memberMenu('player',"+s.players.indexOf(u)+",true)":"send('move',{seat:"+i+",target:0})"}" """.strip())
+ h=h.replace("icons[p[i][3]]+esc(n)+' '+v", "icons[p[i][3]]+memberName(s,'player',i)+' '+v")
+assert "memberMenu('player'," in h and "icons[p[i][3]]+memberName" in h
+data['version']=42
 assert 'playerPanel(drawLobby,showStats)' in h and 'self.send(party_page(self.path)' in g
 assert "artist['draw_hits']+=1" in g
 assert "u['likes'],u['hits'],u['draw_hits']]" in g

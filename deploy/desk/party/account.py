@@ -19,10 +19,13 @@ def mark_online(token):
   if key not in player_sessions or now-last_lobby[key]>20:del last_lobby[key]
 
 def friend_list(req,d):
+ cmd=d.get('cmd','list')
+ task=dict(op='player_friends',cmd=cmd,id=d.get('id'),nickname=d.get('nickname',''))
  with lock:
   token,name=player_identity(req)
- cmd=d.get('cmd','list')
- result=enqueue(dict(op='player_friends',name=name,cmd=cmd,id=d.get('id'),nickname=d.get('nickname','')))
+  if cmd=='addMember':
+   task.update(cmd='add',peer=selected_game(d)['member'](d,token,name))
+ result=enqueue(dict(task,name=name))
  if 'error' in result:return result
  with lock:
   require(player_identity(req)==(token,name),'登录已变化')

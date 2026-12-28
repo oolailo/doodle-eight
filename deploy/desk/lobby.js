@@ -24,7 +24,7 @@ function lobbyMarkup(){
  <div class="roomList" id="publicRooms"></div>`
 }
 function friendContext(){
- return {session,enterRoom(action,room){
+ return {session,watching:state?.watching,enterRoom(action,room){
   if(!busy&&!session&&room.game==='draw')send(action,{code:room.code})
  }}
 }

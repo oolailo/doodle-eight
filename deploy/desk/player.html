@@ -52,14 +52,53 @@ function manageRoom(){
  modal.append(close);modal.onclose=()=>modal.remove()
  document.body.append(modal);modal.showModal()
 }
+function memberName(s,kind,i){
+ const watch=kind==='watch'
+ const label=esc(watch?s.watchers[i]:s.players[i][0])
+ if(watch?s.watchMe===i:!s.watching&&s.me===i)return label+' (我)'
+ return '<button type="button" style="background:transparent;border:0;box-shadow:none;color:#6246b3;font:inherit;font-weight:bold;padding:3px;overflow-wrap:anywhere" onclick="memberMenu(\''+kind+'\','+i+')">'+label+'</button>'
+}
+function memberMenu(kind,i,swap=false){
+ const s=state,watch=kind==='watch',player=s.players[i]
+ const nickname=watch?s.watchers[i]:player?.[0]
+ const target=watch?s.watchIds[i]:player?.[s.watching?2:4]
+ if(!nickname||target==null||(watch?s.watchMe===i:!s.watching&&s.me===i))return
+ const modal=document.createElement('dialog')
+ modal.innerHTML='<h2></h2><p role="status"></p><div class="row" style="flex-wrap:wrap;gap:10px"></div>'
+ modal.querySelector('h2').textContent=nickname
+ const message=modal.querySelector('p')
+ function button(text,click){
+  const b=document.createElement('button')
+  b.textContent=text;b.onclick=click;modal.querySelector('div').append(b)
+  return b
+ }
+ const add=button('添加好友',async()=>{
+  add.disabled=true
+  message.textContent='正在发送申请…'
+  try{
+   await friendRequest('addMember',{code:s.code,key:s.key,kind,target,nickname})
+   message.textContent='好友申请已发送，等待对方同意'
+   add.textContent='已申请'
+  }catch(e){message.textContent=e.message;add.disabled=false}
+ })
+ add.style.background='#ffcf36'
+ if(swap&&!s.swap&&player[2])button('申请换座',()=>{
+  modal.close()
+  if(state?.key===s.key)send('move',{seat:player[3],target})
+ })
+ button('好友清单',()=>{modal.close();showFriends()})
+ button('关闭',()=>modal.close())
+ modal.onclose=()=>modal.remove()
+ document.body.append(modal);modal.showModal()
+}
 function watchSeats(s){
  const seats=s.watchers||[]
  const manage=s.host?'<button style="margin-left:8px;padding:5px 8px;font-size:13px" onclick="manageRoom()">管理成员</button>':''
- return '<section style="background:#f2eeff;border-radius:14px;padding:9px;margin:10px 0"><b>👀 观战席 · '+seats.filter(Boolean).length+'/4</b>'+manage+'<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:6px">'+seats.map((n,i)=>'<span style="border:1px dashed #9786cf;border-radius:10px;background:#ffffffaa;padding:6px 2px;font-size:13px;overflow-wrap:anywhere">'+(n?esc(n):'空席 '+(i+1))+'</span>').join('')+'</div></section>'
+ return '<section style="background:#f2eeff;border-radius:14px;padding:9px;margin:10px 0"><b>👀 观战席 · '+seats.filter(Boolean).length+'/4</b>'+manage+'<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:6px">'+seats.map((n,i)=>'<span style="border:1px dashed #9786cf;border-radius:10px;background:#ffffffaa;padding:6px 2px;font-size:13px;overflow-wrap:anywhere">'+(n?memberName(s,'watch',i):'空席 '+(i+1))+'</span>').join('')+'</div></section>'
 }
 function renderWatch(s){
  const lobby=['wait','done'].includes(s.phase)
- const scores=s.players.map(([name,score])=>esc(name)+' · '+score+' 分').join('　')
+ const scores=s.players.map((u,i)=>memberName(s,'player',i)+' · '+u[1]+' 分').join('　')
  if(lobby){
   view='watchLobby'
   const title=s.phase==='wait'?'等待房主开始':'本局结束'

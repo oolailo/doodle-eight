@@ -9,7 +9,7 @@ function friendBadge(button,rows){
  if(button)button.textContent='好友清单'+(count?' · '+count+' 条消息':'')
 }
 function showFriends(){
- const {session,enterRoom}=friendContext()
+ const {session,watching,enterRoom}=friendContext()
  const modal=document.createElement('dialog')
  modal.style.cssText='width:min(94vw,460px);max-height:85dvh;overflow:auto;text-align:left'
  modal.innerHTML=`<style>
@@ -52,7 +52,7 @@ function showFriends(){
    }
    const here=f.rooms.some(x=>x.code===session?.code)
    const button=row(f.nickname+' · '+(here?'同一房间':f.rooms.length?'在房间':f.online?'大厅在线':'离线'))
-   if(session&&!here)button('邀请',()=>update('invite',{...data,...session},'邀请已发送，60 秒内有效'),'#ffcf36')
+   if(session&&!watching&&!here)button('邀请',()=>update('invite',{...data,...session},'邀请已发送，60 秒内有效'),'#ffcf36')
    button('删除',()=>{if(confirm('解除与 '+f.nickname+' 的好友关系？'))update('remove',data)})
    for(const x of f.rooms){
     const follow=row((x.invited?'邀请你加入 · ':'')+x.gameName+' · '+x.title+(x.private?'（私）':'')+' · '+(x.watching?'观战中':x.playing?'游戏中':'准备中'))

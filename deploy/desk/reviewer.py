@@ -99,11 +99,16 @@ def friendships(d):
  name,cmd=d['name'],d['cmd']
  require(one('select 1 from players where name=? and disabled=0',name),'账号不可用')
  if cmd=='add':
-  peer=one('select name from players where nickname=? and disabled=0',clean(d,'nickname',10))
+  if 'peer' in d:
+   peer=one('select name from players where name=? and disabled=0',d['peer'])
+  else:peer=one('select name from players where nickname=? and disabled=0',clean(d,'nickname',10))
   require(peer,'未找到该昵称')
   other=peer[0]
   require(other!=name,'不能添加自己')
-  require(not one('select 1 from friendships where (sender=? and recipient=?) or (sender=? and recipient=?)',name,other,other,name),'已是好友或已有申请，请查看清单')
+  existing=one('select accepted,sender from friendships where (sender=? and recipient=?) or (sender=? and recipient=?)',name,other,other,name)
+  if existing:
+   if existing['accepted']:raise ValueError('你们已经是好友了')
+   raise ValueError('申请已发送，等待对方同意' if existing['sender']==name else '对方已申请加你为好友，请在好友清单中确认')
   for user in (name,other):
    require(one('select count(*) from friendships where sender=? or recipient=?',user,user)[0]<100,'好友或申请已满')
   run('insert into friendships(sender,recipient) values(?,?)',name,other)
