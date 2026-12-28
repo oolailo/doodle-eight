@@ -21,6 +21,14 @@ def refs():
     return tips['refs/heads/standable'], tips['refs/heads/backup']
 
 
+def version_label(sequence):
+    if type(sequence) is not int or not 0 <= sequence <= 99999:
+        raise ValueError('版本序号必须是五位以内的非负整数，主版本升级需项目负责人确认')
+    if sequence < 48:
+        return f'V{sequence}'
+    return f'V0.{sequence:05d}'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--deploy', metavar='SSH_HOST')
@@ -36,8 +44,8 @@ def main():
     data = json.loads(release)
     compile(data['game'], 'game.py', 'exec')
     compile(reviewer, 'reviewer.py', 'exec')
-    version = int(data['version'])
-    print(f'V{version} standable={sha} backup={backup}', flush=True)
+    version = version_label(data['version'])
+    print(f'{version} standable={sha} backup={backup}', flush=True)
     if not args.deploy:
         return
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.@-]*', args.deploy):
@@ -56,7 +64,7 @@ def main():
             archive.addfile(info, io.BytesIO(raw))
     if refs() != (sha, backup):
         raise SystemExit('Remote refs changed during preparation')
-    command = (f'umask 077; dir=$(mktemp -d /root/doodle-v{version}-{sha[:7]}-XXXXXX) '
+    command = (f'umask 077; dir=$(mktemp -d /root/doodle-{version}-{sha[:7]}-XXXXXX) '
                '&& cd "$dir" && pwd && tar xf - && python3 -B activate.py')
     subprocess.run([*ssh, args.deploy, command], input=payload.getvalue(), check=True)
 
