@@ -1,3 +1,18 @@
+def load_bank(rows):
+ # Build separately so malformed snapshots never replace a usable bank.
+ groups={};levels=[{}, {}, {}];seen=set()
+ for w,c,h,i in rows:
+  require(w and c and h and w not in seen and type(i)==int and 0<=i<3,'题库数据异常')
+  seen.add(w)
+  groups.setdefault(c,{})[w]=h
+  levels[i].setdefault(c,[]).append((c,w))
+ require(groups and all(set(level)==set(groups) for level in levels),'题库缺少难度分组')
+ with lock:
+  hints.clear();hints.update(groups)
+  banks.clear();banks.update({c:list(words) for c,words in groups.items()})
+  sizes.clear();sizes.update({c:len(words) for c,words in banks.items()})
+  by_level[:]=levels
+
 category_off={}
 
 def sync_categories(d):

@@ -138,7 +138,7 @@ with socket.socket(socket.AF_UNIX) as s:
  print(s.makefile().read().strip())
 DOODLEEND
 cat >'first.json' <<'DOODLEEND'
-{"version":5,"type":"static","html":"<p>Restore database.</p>"}
+{"version":5,"type":"static","html":"<p>Restore the database and deploy the current release.</p>"}
 DOODLEEND
 cat >'doodlebox-control.socket' <<'DOODLEEND'
 [Unit]

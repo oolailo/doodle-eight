@@ -200,6 +200,9 @@ def test_relay():
   path.write_bytes(release['game'].encode())
   path.with_name('index.html').write_bytes(release['html'].encode())
   g=runpy.run_path(str(path))
+  sys.path.insert(0,str(base))
+  from test_bank import sample_rows
+  g['load_bank'](sample_rows())
   page=g['party_page']('/?game=relay')
   assert b'function drawing()' in page and b'function renderWatch' not in page
   script=re.search(rb'<script>(.*?)</script>',page,re.S)[1]

@@ -3,7 +3,6 @@ import sys,os,sqlite3,json,time,urllib.request,fcntl,re,secrets,unicodedata,coll
 from pathlib import Path
 os.umask(0o077)
 root=Path(__file__).resolve().parent
-game=Path('/srv/doodlebox/1/current/game.py')
 db=sqlite3.connect(root/'reviews.db',timeout=5)
 db.row_factory=sqlite3.Row
 db.execute("attach database ? as authdb",(str(root/'player_sessions.db'),))
@@ -20,6 +19,7 @@ CREATE TABLE IF NOT EXISTS friendships(
  accepted INTEGER NOT NULL DEFAULT 0, CHECK(sender<>recipient), UNIQUE(sender,recipient));
 CREATE INDEX IF NOT EXISTS by_recipient ON friendships(recipient);
 CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY,code TEXT UNIQUE,expires INT,until INT);
+CREATE TABLE IF NOT EXISTS word_aliases(alias TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS words(w TEXT PRIMARY KEY,c TEXT,h TEXT,t TEXT,paused INT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS extra_categories(c TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS category_off(game TEXT,c TEXT,PRIMARY KEY(game,c));
@@ -49,20 +49,14 @@ tags=['好题','分类异常','太难','太简单','题目不好']
 def one(sql,*args):return db.execute(sql,args).fetchone()
 def run(sql,*args):return db.execute(sql,args)
 def log(a,w,who):run('insert into log(ts,action,word,who) values(?,?,?,?)',int(time.time()),a,w,who[:8])
-def init(path):
+def init(path=None):
  global cats,aliases
- packs=json.loads(next(l for l in path.read_text().splitlines() if l.startswith('packs='))[6:])
- if not packs:raise RuntimeError('Historical release requires encrypted recovery')
- rows=[(w,c,h,levels[i]) for c,g in packs.items() for h,tiers in g.items() for i,s in enumerate(tiers) for w in s.split()]
- cats=list(dict.fromkeys([*packs,'诗词歌赋',*(r[0] for r in run('select c from extra_categories order by c'))]))
- aliases=set(json.loads((root/'aliases.json').read_text()))
- with db:
-  db.executemany('insert into words(w,c,h,t) values(?,?,?,?) on conflict(w) do update set c=excluded.c,h=excluded.h,t=excluded.t',rows)
-  run('create temp table present(w TEXT PRIMARY KEY)')
-  db.executemany('insert into present values(?)',[(r[0],) for r in rows])
-  run('delete from words where w not in (select w from present)')
-  if not one('select 1 from queue'):
-   pass
+ if not one('select 1 from words'):raise RuntimeError('Restore reviews.db before startup')
+ cats=list(dict.fromkeys([r[0] for r in run('select distinct c from words order by rowid')]+
+                         ['诗词歌赋']+[r[0] for r in run('select c from extra_categories order by c')]))
+ aliases={r[0] for r in run('select alias from word_aliases')}
+def word_rows():
+ return [(w,c,h,levels.index(t)) for w,c,h,t in run('select w,c,h,t from words order by rowid')]
 def require(ok,msg):
  if not ok:raise ValueError(msg)
 def clean(d,k,n):
@@ -318,7 +312,7 @@ def request(d):
   old=one('select * from words where w=?',src)
   require(not src or (old and [w,c,h,t]!=list(old)[:4]),'没有变化或原题不存在')
   require(norm(w) not in aliases and not any(norm(a[0])==norm(w) and a[0]!=src for a in run('select w from words')),'词库或已登记别名中存在同名题')
-  require(not any(norm(a[0])==norm(w) or (src and a[1]==src) for a in run("select w,src from queue where status!='驳回'")),'队列中已有此题或修改')
+  require(not any(norm(a[0])==norm(w) or (src and a[1]==src) for a in run("select w,src from queue where status not in ('驳回','已发布')")),'队列中已有此题或修改')
   run('insert into queue(src,w,c,h,t,note,ts) values(?,?,?,?,?,?,?)',src,w,c,h,t,note,now)
   log('预补充' if not src else '修订',w,dev)
  elif op=='review':
@@ -340,14 +334,18 @@ def request(d):
  else:raise ValueError('未知操作')
  return {'ok':True}
 def worker():
- init(game)
+ init()
  key=(root.parent/'clipenv/local.key').read_text().strip()
- results={};last=0
+ results={};last=0;send_bank=True
  while True:
   try:
    payload=dict(token=key,results=results,category_off=disabled_categories(),hidden=[r[0] for r in run('select w from words where paused=1')])
+   if send_bank:payload['bank']=word_rows()
    req=urllib.request.Request('http://127.0.0.1:18781/desk-sync',json.dumps(payload,ensure_ascii=False).encode(),{'Content-Type':'application/json'})
-   with urllib.request.urlopen(req,timeout=9) as resp:tasks=json.load(resp)['tasks']
+   with urllib.request.urlopen(req,timeout=9) as resp:reply=json.load(resp)
+   tasks=reply['tasks']
+   send_bank=not reply.get('bankSize')
+   if 'bank' in payload and reply.get('bankSize')!=len(payload['bank']):raise RuntimeError('bank mismatch')
    results={}
    for ref,d in tasks.items():
     try:

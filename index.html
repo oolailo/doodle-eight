@@ -39,7 +39,7 @@ ${[...'你画我猜'].map((x,i)=>'<text font-family="sans-serif" font-weight="10
 <article><h2>12 人联机局</h2><p>按答对顺序计分 · 横屏画布更大</p><input id=nick maxlength=10 placeholder="你的昵称"><button class=primary onclick="send('create',{name:nick.value})">创建房间</button><p>或者加入好友的房间</p><div class=row><input id=room inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{name:nick.value,code:room.value.trim()})">加入</button></div></article>`
 room.value=location.hash.slice(1).match(/^\d{6}$/)?.[0]||''}
 let peer,server,game,my,timeout
-const prefix='oolailo-doodle12-v4-',words=[]
+const prefix='oolailo-doodle12-v4-',words=Array.from({length:48},(_,i)=>'演示'+(i+1))
 function round(g){
  g.users.forEach(x=>{x.solved=false;x.last=0});g.turn++;g.phase='play';g.end=Date.now()+60000;g.word=g.deck.pop();g.win='';g.chat=[];g.lines=[];g.rev++
 }

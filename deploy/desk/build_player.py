@@ -232,7 +232,19 @@ if data['version']<52:
  g=g.replace("return dict(ai_cutoff=r['ai_cutoff'],voices=", "return dict(allBonus=r.get('all_bonus',0),ai_cutoff=r['ai_cutoff'],voices=")
  h=h.replace('每有一人猜中，画手加 1 分。','每有一人猜中，画手加 1 分。其他真人玩家全部猜中时，画手额外获得参赛人数的一半（向下取整，含画手，不含 AI 和观战者）。')
  h=h.replace("+' 猜中了！':'本题无人猜中')+feedbackButtons(s)", "+' 猜中了！':'本题无人猜中')+(s.allBonus?'<p>🎨 全员猜中，画手额外 +'+s.allBonus+' 分</p>':'')+feedbackButtons(s)")
-data['version']=52
+if data['version']<53:
+ g=g[:g.index('packs=')]+'''hints={}
+banks={}
+sizes={}
+by_level=[{}, {}, {}]
+'''+g[g.index('import hashlib,collections'):]
+ g=g.replace(" with mail:\n  alive=time.monotonic()", " if 'bank' in d:load_bank(d['bank'])\n with mail:\n  alive=time.monotonic()")
+ g=g.replace("return {'tasks':tasks}", "return {'tasks':tasks,'bankSize':sum(sizes.values())}")
+ g=g.replace("mail.wait_for(lambda:bool(unsettled or pending),4)", "mail.wait_for(lambda:bool(unsettled or pending or not banks),4)")
+if 'bankProbe' not in g:
+ g=g.replace(" if 'bank' in d:load_bank", " if d.get('bankProbe'):return {'bankSize':sum(sizes.values())}\n if 'bank' in d:load_bank")
+data['version']=53
+assert 'packs=' not in g and 'load_bank(d[' in g and 'bankSize' in g
 assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g
 if '  sync_categories(d)' not in g:
  g=g.replace("  hidden=set(d['hidden'])","  hidden=set(d['hidden'])\n  sync_categories(d)")

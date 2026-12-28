@@ -22,6 +22,8 @@ def test_player():
   db=worker['db']
   try:
    game=runpy.run_path(str(root/'game.py'))
+   from test_bank import sample_rows
+   game['load_bank'](sample_rows())
    route=game['party_page']
    home=route('/')
    assert set(game['game_modules'])=={x['id'] for x in json.loads((base/'party/games.json').read_text(encoding='utf8'))}

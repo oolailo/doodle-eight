@@ -5,15 +5,15 @@
 ## 项目结构
 
 - `party/home.html` 和 `party/games.json` 定义首页与游戏目录。卡片只展示游戏介绍，不加载游戏脚本。
-- `shared/` 存放公共样式和抽题函数。两款游戏共用发布包中的正式题库和后台停用名单，题库审核仍由 `assets/word-bank/` 管理。
+- `shared/` 存放公共样式和抽题函数。两款游戏从审核进程同步 SQLite 正式题库和停用名单。
 - `users/` 负责通用账号与好友功能。`reviewer.py` 保存账号、好友关系和审核记录。
 - `party/routes.py` 注册各游戏的页面、公开房间、可恢复座位、邀请、好友状态和游戏操作。旧客户端未指定游戏时使用 `draw`。
-- `games/draw/` 管理你画我猜的房间、交互、绘画辅助和结算等模块。原有游戏主体和题库仍从 `../release.json` 读取。
+- `games/draw/` 管理你画我猜的房间、交互、绘画辅助和结算等模块。原有游戏主体仍从 `../release.json` 读取。
 - `games/relay/` 管理画图接龙的页面、画板、回放、投票和房间逻辑。对局保存在服务端内存中，重启或房间闲置一小时后失效。玩家登录后可返回原座位，未提交的笔画仅保存在当前页面。接龙票数不计入你画我猜的战绩。
 
 增加游戏时，在目录和服务端注册相同的游戏 ID，并在构建器中单独打包该游戏的页面与逻辑。新游戏的请求应带上 `game` 字段。按游戏隔离房间与战绩数据，复用账号和好友模块。
 
-在此目录运行 `python build_player.py` 生成部署包，再运行 `python test_player.py`、`node test_reconnect.cjs` 和 `node test_mobile_awards.cjs`。构建器会读取现有 `../release.json` 中的游戏主体和题库，请保留该文件。
+在此目录运行 `python build_player.py` 生成部署包，再运行 `python test_player.py`、`node test_reconnect.cjs` 和 `node test_mobile_awards.cjs`。构建器会读取现有 `../release.json` 中的游戏主体，请保留该文件。
 
 运行 `python games/relay/test_relay.py` 验证 3–12 人接龙。运行 `python games/relay/test_browser.py <Chromium可执行文件路径>` 在临时浏览器配置中模拟桌面和窄屏交互。
 
@@ -31,10 +31,10 @@ N 人同时开 N 条接龙。第 k 棒（从 0 起）座位 i 收到第 `(i-k) %
 
 分类开关保存在 `category_off`，审核进程同步给游戏服务后作用于后续抽题。单题停用仍全局生效。新建分类写入 `extra_categories`，实际参与抽题需要题目通过审核和发布。你画我猜的历史记录保存在 `match_stats`，画图接龙结算后按对局和账号写入 `relay_stats`，不持久化画作或猜词原文。运行 `python test_admin.py <Chromium可执行文件路径>` 检查后台导航和分类操作。
 
-游戏包 deploy/release.json 包含管理界面与语音转发。管理入口 /admin。后端用独立受限账号运行 reviewer.py，与 aliases.json 同目录，数据库 reviews.db 和密钥不进入仓库。每次切换题库后需重新启动审核进程以载入新分类。备份使用 SQLite 在线备份接口。
+游戏包 deploy/release.json 包含管理界面与语音转发。管理入口 /admin。后端用独立受限账号运行 reviewer.py，数据库 reviews.db 和密钥不进入仓库。每次切换题库后需重新启动审核进程以载入新分类。备份使用 SQLite 在线备份接口。
 
 管理员在自己的浏览器发起配对，核对设备后由服务器管理者运行 python3 reviewer.py approve 配对码。配对窗口 10 分钟，登录 30 天，退出即撤销。切勿批准陌生设备。
 
-游戏内揭晓后可评价，每个座位每题只计首次提交。数据库按题目和随机回合编号记录投票与真人猜中情况，不存玩家昵称、聊天、画作或音频。停用影响后续组牌，需保留每个难度每类至少 12 题。新题和修订在服务端排队，审核通过只进入可导出清单。发布仍须在 GitHub 执行预补充、审核与发布流程，切勿把导出文件直接覆盖线上题库。
+游戏内揭晓后可评价，每个座位每题只计首次提交。数据库按题目和随机回合编号记录投票与真人猜中情况，不存玩家昵称、聊天、画作或音频。停用影响后续组牌，需保留每个难度每类至少 12 题。新题和修订在服务端排队，审核通过只进入可导出清单。按 assets/word-bank/README.md 在服务器单独发布，禁止将导出清单提交至 Git。
 
 房间语音使用同源 WSS 转发 8kHz 单声道 μ-law，最多两路同时发言，80 毫秒一帧。加入后默认只听，开麦时请求权限。反向代理须支持 WebSocket 升级。

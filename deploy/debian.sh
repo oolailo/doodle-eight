@@ -29,7 +29,7 @@ import json,time,secrets,threading,sys,os,random
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 page=Path(__file__).with_name('index.html').read_bytes()
-words=[]
+words=['demo'+str(i) for i in range(48)]
 rooms={}
 lock=threading.Lock()
 def require(ok,msg='操作已过期'):

@@ -92,6 +92,17 @@ src=sqlite3.connect('file:'+str(w/'reviews.db')+'?mode=ro',uri=True)
 dst=sqlite3.connect('before.db');src.backup(dst)
 assert dst.execute('pragma integrity_check').fetchone()==('ok',)
 print('backup OK',[(t,dst.execute('select count(*) from '+t).fetchone()[0]) for t in ('players','votes','rounds','words','match_stats')]);dst.close()
+# One-time import of the existing server-side alias file. Never seed words from code.
+assert src.execute('select count(*) from words').fetchone()[0]>0
+with sqlite3.connect(w/'reviews.db') as migration:
+ if not migration.execute("select 1 from sqlite_master where type='table' and name='word_aliases'").fetchone():
+  aliases=json.loads((w/'aliases.json').read_text())
+  assert aliases and all(isinstance(a,str) and a for a in aliases)
+  migration.execute('begin immediate')
+  migration.execute('create table word_aliases(alias text primary key)')
+  migration.executemany('insert into word_aliases values(?)',[(a,) for a in aliases])
+ assert migration.execute('select count(*) from word_aliases').fetchone()[0]>0
+migration.close()
 os.umask(0o022);m.prepare(data,sha)
 def worker(file):
  sp.run(['install','-o','sentinelx','-g','sentinelx','-m','600',file,str(old)],check=True)
@@ -108,6 +119,11 @@ try:
  req=u.Request('http://127.0.0.1:18781/desk',b'{"op":"status"}',{'Content-Type':'application/json','Origin':'https://blueme-game.duckdns.org','Cookie':'__Host-desk='+secrets.token_hex(32)})
  assert json.load(u.urlopen(req,timeout=9)).get('login')
  assert src.execute('select count(*) from friendships').fetchone()
+ expected=src.execute('select count(*) from words').fetchone()[0]
+ payload=dict(token=(w.parent/'clipenv/local.key').read_text().strip(),bankProbe=True)
+ probe=u.Request('http://127.0.0.1:18781/desk-sync',json.dumps(payload).encode(),{'Content-Type':'application/json'})
+ assert json.load(u.urlopen(probe,timeout=9))['bankSize']==expected
+ print('database bank loaded',expected)
  assert b'playerPanel(chooseGame)' in u.urlopen('http://127.0.0.1:18781/').read()
  assert u.urlopen('http://127.0.0.1:18781/?game=draw').read()==data['html'].encode()
  state['versions']=[sha]+state['versions'][:3]

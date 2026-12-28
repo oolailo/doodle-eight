@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+*.bundle
+*.cms
+/非常重要/
+/assets/word-bank/*.csv
+/assets/word-bank/*.json
+/deploy/desk/aliases.json
+/deploy/desk/poetry.txt
