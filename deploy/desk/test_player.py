@@ -197,6 +197,9 @@ def test_player():
    def friends(req,cmd='list',**kwargs):
     return account(req,dict(action='friends',cmd=cmd,**kwargs))['friends']
    visitor=viewers[2]
+   def private():
+    return account(visitor,dict(action='lobby',type='private',friends=['Alice']))['private']
+   assert not private()
    rejected(friends,browser())
    rejected(friends,a,'add',nickname='Alice')
    outgoing=friends(a,'add',nickname='Guest2')[0]
@@ -206,7 +209,14 @@ def test_player():
    rejected(friends,b,'accept',id=fid)
    rejected(friends,visitor,'add',nickname='Alice')
    assert friends(visitor)[0]['incoming'] and 'rooms' not in friends(visitor)[0]
+   assert not private()
    assert friends(visitor,'accept',id=fid)[0]['accepted']
+   assert len(private())==1 and private()[0]['code']==code and private()[0]['friends']==['Alice']
+   assert code not in public()
+   second_id=friends(b,'add',nickname='Guest2')[0]['id']
+   friends(visitor,'accept',id=second_id)
+   assert len(private())==1 and set(private()[0]['friends'])=={'Alice','Bob'}
+   friends(visitor,'remove',id=second_id)
    assert friends(a)[0]['online'] and not friends(b)
    rejected(friends,a,'invite',id=fid,code=code,key=bob['key'])
    friends(a,'invite',id=fid,code=code,key=new['key'])
@@ -220,6 +230,7 @@ def test_player():
    move(visitor,seat,'leave')
    rejected(friends,b,'remove',id=fid)
    assert friends(a,'remove',id=fid)==[] and not friends(visitor)
+   assert not private()
    rejected(friends,a,'invite',id=fid,code=code,key=new['key'])
    move(a,new,'visibility',public=True)
    rejected(move,a,new,'ready',value=True)

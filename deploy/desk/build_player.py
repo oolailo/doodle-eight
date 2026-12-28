@@ -213,7 +213,7 @@ if data['version']<42:
              """${own||(!u&&q)?'disabled':''} onclick="${u?"memberMenu('player',"+s.players.indexOf(u)+",true)":"send('move',{seat:"+i+",target:0})"}" """.strip())
  h=h.replace("icons[p[i][3]]+esc(n)+' '+v", "icons[p[i][3]]+memberName(s,'player',i)+' '+v")
 assert "memberMenu('player'," in h and "icons[p[i][3]]+memberName" in h
-data['version']=44
+data['version']=46
 assert 'playerPanel(drawLobby,showStats)' in h and 'self.send(party_page(self.path)' in g
 assert "artist['draw_hits']+=1" in g
 assert "u['likes'],u['hits'],u['draw_hits']]" in g

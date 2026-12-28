@@ -82,11 +82,20 @@ def player_account(req,d):
   else:req.player_cookie=''
  if action=='friends':return friend_list(req,d)
  if action=='lobby':
+  private=d.get('type')=='private'
+  if private:
+   with lock:_,owner=player_identity(req)
+   result=enqueue(dict(op='player_friends',name=owner,cmd='list'))
+   if 'error' in result:return result
+   friends={f['name']:f['nickname'] for f in result['friends'] if f['accepted']}
   with lock:
    _,account=player_identity(req)
    mark_online(token)
    game=selected_game(d)
-   return dict(public=game['public'](account),rooms=game['resume'](account))
+   if private:
+    require(account==owner,'登录已变化')
+    return dict(private=game['lobby'](account,friends),rooms=game['resume'](account))
+   return dict(public=game['lobby'](account),rooms=game['resume'](account))
  if action in ('stats','rename'):
   with lock:
    _,name=player_identity(req)

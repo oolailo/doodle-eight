@@ -41,32 +41,48 @@ function playerPanel(onLogin,stats){
    lobby.hidden=!r.name
    if(!r.name)return form()
    panel.innerHTML=`<style>
-    #playerPanel .accountBar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px}
-    #playerPanel .accountBar b{width:auto;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .accountActions{display:flex;gap:10px}
-    .accountBar button{white-space:nowrap;min-height:40px}
-    @media(max-width:740px){
-     #playerPanel .accountBar{grid-template-columns:minmax(0,1fr) auto;gap:12px 8px}
-     .accountBar #signOut{grid-column:2;grid-row:1}
-     .accountActions{grid-column:1/-1;grid-row:2;gap:8px}
-     .accountActions button{flex:1 1 0;min-width:0}
-     #playerPanel .accountBar button{font-size:clamp(13px,3.7vw,15px);padding:8px 4px}
-     #playerPanel #signOut{padding-inline:10px}
-    }
-   </style><div class="accountBar"><b></b><div class="accountActions">
-    <button id="renamePlayer">修改昵称</button><button id="changePassword">修改密码</button>
+    #playerPanel .accountBar{display:flex;align-items:center;gap:10px}
+    #playerPanel .accountBar b{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .accountBar button{flex:none;white-space:nowrap;min-height:44px}
+    #accountGear{display:grid;place-items:center;width:44px;padding:0;background:#ffcf36}
+    #accountGear svg{width:24px;height:24px;margin:0}
+    #accountSettings{width:min(350px,90vw);padding:20px;text-align:left}
+    #accountSettings .settingsHead{display:flex;justify-content:space-between;align-items:center}
+    #accountSettings h2{margin:0;font-size:21px}
+    #accountSettings small{display:block;margin:6px 0 16px;overflow-wrap:anywhere}
+    #accountSettings>button{display:block;width:100%;min-height:44px;margin-top:12px}
+    #accountSettings #signOut{background:#fff0ed;color:#ab3326}
+   </style><div class="accountBar"><b></b>
     <button id="myStats" style="background:#eee7ff">我的战绩</button>
-   </div><button id="signOut">退出登录</button></div>`
+    <button id="accountGear" aria-label="账号设置" title="账号设置" aria-haspopup="dialog" aria-controls="accountSettings">
+     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 2h4l.5 2.5 1.8.8 2.2-1.2 2.4 2.4-1.2 2.2.8 1.8L22 11v2l-1.5.5-.8 1.8 1.2 2.2-2.4 2.4-2.2-1.2-1.8.8L14 22h-4l-.5-2.5-1.8-.8-2.2 1.2-2.4-2.4 1.2-2.2-.8-1.8L2 13v-2l1.5-.5.8-1.8-1.2-2.2 2.4-2.4 2.2 1.2 1.8-.8Z"/>
+      <circle cx="12" cy="12" r="3.5"/>
+     </svg>
+    </button>
+   </div>
+   <dialog id="accountSettings" aria-labelledby="settingsTitle">
+    <div class="settingsHead"><h2 id="settingsTitle">账号设置</h2><button id="closeAccount" aria-label="关闭账号设置">✕</button></div>
+    <small id="accountInfo"></small>
+    <button id="renamePlayer">修改昵称</button>
+    <button id="changePassword">修改密码</button>
+    <button id="signOut">退出登录</button>
+   </dialog>`
+   const settings=$('accountSettings')
+   $('accountGear').onclick=()=>settings.showModal()
+   $('closeAccount').onclick=()=>settings.close()
    function showName(){
     const label=panel.querySelector('b')
     label.textContent='你好，'+r.nickname
     label.title=r.nickname
+    $('accountInfo').textContent=r.nickname+' · 账号 '+r.name
    }
    showName()
    onLogin(r)
    $('myStats').hidden=!stats
    if(stats)$('myStats').onclick=()=>stats(r.nickname)
    $('renamePlayer').onclick=()=>{
+    settings.close()
     const modal=document.createElement('dialog')
     modal.innerHTML='<form><h2>修改昵称</h2><small></small><label style="display:block">游戏昵称<input name="nickname" autocomplete="nickname" required minlength="2" maxlength="10"></label><p>2–10 位汉字、字母、数字或下划线。新昵称将在下次入房时使用。</p><div role="alert" style="color:#bd382c"></div><button type="button">取消</button> <button style="background:#ffcf36">保存昵称</button></form>'
     const f=modal.querySelector('form'),input=f.elements.nickname
@@ -88,8 +104,8 @@ function playerPanel(onLogin,stats){
     }
     document.body.appendChild(modal);modal.showModal();input.select()
    }
-   $('changePassword').onclick=()=>passwordDialog(r.name)
-   $('signOut').onclick=()=>request('logout')
+   $('changePassword').onclick=()=>{settings.close();passwordDialog(r.name)}
+   $('signOut').onclick=()=>{settings.close();request('logout')}
   }catch(e){
    if(action==='status')form()
    $('msg').textContent=e.message

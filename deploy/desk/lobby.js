@@ -5,6 +5,10 @@ function lobbyMarkup(){
  #playerLobby button{font-size:14px;padding:8px 12px}
  #playerLobby .gold{background:#ffcf36}
  #playerLobby .row input{width:90px;min-width:84px}
+ #joinCode summary{cursor:pointer;font-weight:700;padding:10px 0;color:#6246b3}
+ #joinCode[open] .row{gap:7px;padding-bottom:4px}
+ #joinCode #room{flex:1;min-width:72px}
+ #joinCode .row button{padding-inline:8px}
  .roomList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
  .roomCard{padding:14px;background:#fff;border:2px solid;border-radius:16px;box-shadow:2px 3px #242333}
  .roomCard p{margin:9px 0}
@@ -15,8 +19,8 @@ function lobbyMarkup(){
  </style>
  <div class="row"><h2>你画我猜</h2><a href="/">切换游戏</a><button id="friendButton" onclick="showFriends()">好友清单</button><button id="refreshLobby">刷新房间</button></div>
  <div class="bank"><div class="row"><select id="newRoomType" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select><button class="gold" onclick="send('create',{public:$('newRoomType').value==='public'})">＋ 创建房间</button></div>
- <p>公共房会显示在大厅。私人房可凭房号、邀请链接或跟随房内好友进入。</p>
- <div class="row"><input id=room aria-label="六位房号" inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{code:room.value.trim()})">加入</button><button onclick="send('watch',{code:room.value.trim()})">👀 观战</button></div></div>
+ <details id="joinCode"><summary>房号加入</summary>
+ <div class="row"><input id=room aria-label="六位房号" inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{code:room.value.trim()})">加入</button><button onclick="send('watch',{code:room.value.trim()})">👀 观战</button></div></details></div>
  <div id="myRooms"></div>
  <input type="search" id="findRoom" style="width:100%" placeholder="搜索公共房的房主昵称或房间名" aria-label="搜索房主或房间名">
  <p id="noRooms" hidden>没有匹配的公共房</p>
@@ -29,6 +33,7 @@ function friendContext(){
  }}
 }
 function drawLobby(profile){
+ $('joinCode').open=!!$('room').value
  openLobby()
  const raw=sessionStorage.getItem('party.follow')
  if(!raw)return
@@ -44,7 +49,22 @@ let lobbyTimer
 function openLobby(){
  clearInterval(lobbyTimer)
  const root=$('playerLobby'),info=$('lobbyInfo'),list=$('publicRooms'),mine=$('myRooms')
- let pending=false,signature='',nextCheck=0
+ const type=$('newRoomType')
+ let pending=false,signature='',nextCheck=0,revision=0
+ function switchList(){
+  revision++
+  pending=false
+  signature=''
+  list.replaceChildren()
+  $('noRooms').hidden=true
+  const label=type.value==='private'?'好友所在的私人房':'公共房'
+  info.textContent='正在查找'+label+'…'
+  $('findRoom').placeholder=type.value==='private'?'搜索房主、房间名或好友昵称':'搜索公共房的房主昵称或房间名'
+  $('findRoom').value=''
+  $('noRooms').textContent='没有匹配的'+label
+  update()
+ }
+ type.onchange=switchList
  function filterRooms(){
   const q=$('findRoom').value.trim().toLowerCase()
   const cards=[...list.querySelectorAll('.roomCard')]
@@ -56,17 +76,18 @@ function openLobby(){
   if(!root.isConnected||root.hidden){clearInterval(lobbyTimer);return}
   if(pending||document.hidden)return
   pending=true
+  const version=revision,mode=type.value
   try{
-   const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'lobby'}),signal:AbortSignal.timeout(6000)})).json()
-   if(!root.isConnected||root.hidden)return
+   const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'lobby',type:mode}),signal:AbortSignal.timeout(8000)})).json()
+   if(version!==revision||!root.isConnected||root.hidden)return
    if(r.error){if(r.error.includes('失效'))home();else info.textContent=r.error;return}
    if(Date.now()>nextCheck){
     nextCheck=Date.now()+10000
     const button=$('friendButton')
     friendRequest('list',{badgeOnly:true}).then(count=>friendBadge(button,count)).catch(()=>{})
    }
-   const live=r.public.filter(x=>x.playing).length
-   info.textContent='公共房 · 准备中 '+(r.public.length-live)+' · 游戏中 '+live
+   const rows=r[mode],live=rows.filter(x=>x.playing).length
+   info.textContent=(mode==='private'?'好友所在的私人房':'公共房')+' · 准备中 '+(rows.length-live)+' · 游戏中 '+live
    const next=JSON.stringify(r)
    if(next===signature)return
    signature=next
@@ -92,13 +113,19 @@ function openLobby(){
     card.append(label,button);mine.append(card)
    }
    list.replaceChildren()
-   if(!r.public.length)list.innerHTML='<p>暂时没有公共房，创建一间邀请朋友吧。</p>'
-   for(const x of r.public){
+   if(!rows.length)list.innerHTML=mode==='private'?'<p>暂时没有好友在私人房。也可以展开「房号加入」输入房号。</p>':'<p>暂时没有公共房，创建一间邀请朋友吧。</p>'
+   for(const x of rows){
     const card=document.createElement('section')
     card.className='roomCard'+(x.playing?' live':'')
     const status=x.playing?'游戏中 · 第 '+x.cycle+'/'+x.rounds+' 轮':x.count===1?'等待玩家加入':'准备中 · '+x.ready+'/'+(x.count-1)+' 人就绪'
-    card.dataset.search=(x.title+'\n'+x.host).toLowerCase()
+    card.dataset.search=[x.title,x.host,...x.friends].join('\n').toLowerCase()
     card.innerHTML='<div class="row"><b style="overflow-wrap:anywhere">'+esc(x.title)+'</b><small>'+status+'</small></div><p>'+esc(x.code)+' · 房主 '+esc(x.host)+' · 玩家 '+x.count+'/12 · 观战 '+x.watching+'/4</p>'
+    if(x.friends.length){
+     const label=document.createElement('p')
+     label.textContent='好友在房间内 · '+x.friends.join('、')
+     label.style.color='#6246b3'
+     card.append(label)
+    }
     const actions=document.createElement('div')
     actions.className='row'
     if(r.rooms.some(y=>y.code===x.code))actions.textContent='已在房间，可从上方返回'
@@ -116,11 +143,11 @@ function openLobby(){
     card.append(actions);list.append(card)
    }
    filterRooms()
-  }catch{info.textContent='房间列表更新失败，稍后自动重试'}
-  finally{pending=false}
+  }catch{if(version===revision)info.textContent='房间列表更新失败，稍后自动重试'}
+  finally{if(version===revision)pending=false}
  }
  $('refreshLobby').onclick=update
- update();lobbyTimer=setInterval(update,4000)
+ switchList();lobbyTimer=setInterval(update,4000)
 }
 function visibilityControls(s){
  const title=s.public?'公共房 · 大厅可见':'私人房 · 好友可跟随'

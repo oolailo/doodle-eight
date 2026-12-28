@@ -38,11 +38,11 @@ def draw_presence(name,peers,now):
    f['rooms'].append(dict(game='draw',gameName='你画我猜',code=code,title=r['title'],private=not r['public'],playing=playing,
      invited=u.get('invites',{}).get(f['id'],0)>now,full=count>=12,watching='id' in u and 'order' not in u))
 
-def public_rooms(account):
+def lobby_rooms(account,friends=None):
  now=time.monotonic()
  rows=[]
  for code,r in rooms.items():
-  if not r.get('public') or r.get('removed',{}).get(account,0)>now:continue
+  if r.get('public')!=(friends is None) or r.get('removed',{}).get(account,0)>now:continue
   players=list(r['players'].values())
   online=[u for u in players if now-u['seen']<15]
   if not online:continue
@@ -50,8 +50,13 @@ def public_rooms(account):
   playing=r['phase'] not in ('wait','done')
   if not playing:players=[u for u in players if now-u['seen']<=90]
   seats=watch_seats(r,now)
+  present=[]
+  if friends is not None:
+   present=[friends[u['account']] for u in online+list(r['watchers'].values())
+            if u.get('account') in friends and now-u['seen']<15 and player_sessions.get(u['owner'],('',0))[1]>now]
+   if not present:continue
   rows.append(dict(code=code,title=r['title'],host=host['name'],playing=playing,count=len(players),
-                   watching=sum(n is not None for n in seats),rounds=r['rounds'],
+                   friends=present,watching=sum(n is not None for n in seats),rounds=r['rounds'],
                    cycle=r['cycle'],ready=sum(u is not host and u.get('ready',False) for u in players)))
  return sorted(rows,key=lambda row:row['playing'])
 # Called under the game lock. Never give the lobby a live seat key.

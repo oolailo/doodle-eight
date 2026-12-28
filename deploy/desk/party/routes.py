@@ -1,7 +1,7 @@
 from urllib.parse import urlsplit,parse_qs
 
 game_modules={
- 'draw':dict(page=page,public=public_rooms,resume=resume_list,invite=invite_to_game,
+ 'draw':dict(page=page,lobby=lobby_rooms,resume=resume_list,invite=invite_to_game,
              presence=draw_presence,play=player_game,member=room_member)
 }
 

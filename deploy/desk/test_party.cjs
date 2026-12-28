@@ -23,6 +23,20 @@ setImmediate(async()=>{
  assert.deepEqual(calls.map(x=>x.action),['status','friends'])
  assert.equal(calls[1].badgeOnly,true)
  assert.equal(nodes.playerLobby.hidden,false)
+ const settings=nodes.accountSettings
+ settings.showModal=()=>settings.open=true
+ settings.close=()=>settings.open=false
+ nodes.accountGear.onclick()
+ assert.equal(settings.open,true)
+ assert.equal(nodes.accountInfo.textContent,'小鹿 · 账号 account')
+ const menu=nodes.playerPanel.innerHTML.split('<dialog id="accountSettings"')[1].split('</dialog>')[0]
+ for(const id of ['renamePlayer','changePassword','signOut']){
+  assert(menu.includes('id="'+id+'"'))
+  assert.equal(typeof nodes[id].onclick,'function')
+ }
+ assert(!menu.includes('myStats'))
+ nodes.closeAccount.onclick()
+ assert.equal(settings.open,false)
  assert.equal(nodes.games.children[0].href,'/?game=draw')
  assert.match(nodes.friendButton.textContent,/2 条消息/)
  assert.deepEqual(timers.map(x=>x.ms),[12000])
@@ -33,12 +47,16 @@ setImmediate(async()=>{
  assert.equal(location.url,'/?game=draw')
  assert.equal(JSON.parse(storage.get('party.follow')).action,'watch')
  const sent=[]
- const lobby={session:null,busy:false,sessionStorage:{getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)},
+ const lobby={$:document.getElementById,session:null,busy:false,sessionStorage:{getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)},
   send:(action,data)=>sent.push([action,data.code])}
  vm.runInNewContext(fs.readFileSync(__dirname+'/lobby.js','utf8'),lobby)
  lobby.openLobby=()=>{}
  lobby.drawLobby({rooms:[]})
+ assert.equal(nodes.joinCode.open,false)
+ assert.match(lobby.lobbyMarkup(),/<summary>房号加入<\/summary>/)
+ nodes.room.value='123456'
  lobby.drawLobby({rooms:[]})
+ assert.equal(nodes.joinCode.open,true)
  assert.deepEqual(sent,[['watch','123456']])
  console.log('PASS party home and friend navigation')
 })
