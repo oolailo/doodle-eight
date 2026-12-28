@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id)
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-const faces=['🐱','🐶','🐸','🐰','🐼','🐵','🐯','🐨']
+const faces=['🐱','🐶','🐸','🐰','🐼','🐵','🐯','🐨','🦊','🦁','🐮','🐧']
 let current=null,profile=null,pending=false,polling=false,generation=0,nextBadge=0
 function friendContext(){
  return {session:current?{code:current.code,game:'relay'}:null,enterRoom(action,room){
@@ -21,8 +21,8 @@ async function api(a,data={}){
 function message(e){$('msg').textContent=e.message||'连接中断，正在重试'}
 function roomCards(rows,resume){
  return rows.map(x=>'<div class="card row"><div><b>'+esc(x.title)+'</b><br><small>'+x.code+' · '+
-  (resume?'已加入':'房主 '+esc(x.host)+' · '+x.count+'/8 人')+'</small></div><button data-code="'+x.code+'" '+
-  (!resume&&x.count>=8?'disabled':'')+'>'+(resume?'返回房间':x.count>=8?'已满':'加入')+'</button></div>').join('')
+  (resume?'已加入':'房主 '+esc(x.host)+' · '+x.count+'/'+faces.length+' 人')+'</small></div><button data-code="'+x.code+'" '+
+  (!resume&&x.count>=faces.length?'disabled':'')+'>'+(resume?'返回房间':x.count>=faces.length?'已满':'加入')+'</button></div>').join('')
 }
 async function refresh(){
  if(!profile||pending||current||$('playerLobby').hidden||document.hidden)return
@@ -100,7 +100,7 @@ function openRelay(user){
 function waiting(s){
  const mine=s.players[s.me],ready=s.players.length>=3&&s.players.every((p,i)=>p.online&&(i===s.me||p.ready))
  return '<div class="hero"><h2>'+esc(s.title)+'</h2><div class="row"><b>房号 '+s.code+' · '+(s.public?'公共房':'私人房')+'</b><button id="invite">邀请好友</button></div></div>'+
- '<div class="box"><div class="row"><b>玩家 '+s.players.length+'/8</b><small>至少 3 人开局</small></div><div class="seats">'+
+ '<div class="box"><div class="row"><b>玩家 '+s.players.length+'/'+faces.length+'</b><small>至少 3 人开局</small></div><div class="seats">'+
  faces.map((x,i)=>{
   const p=s.players[i]
   return '<div class="seat '+(p?'active':'')+(i===s.me?' mine':'')+'"><span>'+(p?x:'＋')+'</span>'+
@@ -109,9 +109,8 @@ function waiting(s){
  '<button id="start" class="primary" '+(s.host&&!ready?'disabled':'')+'>'+(s.host?ready?'开始接龙':'等待玩家准备':mine.ready?'取消准备':'准备')+'</button></div>'
 }
 function turn(s){
- if(s.submitted)return '<div class="hero center"><h2>已交卷 ✓</h2><p>等其他玩家完成后，自动传给下一棒。</p></div>'
  if(s.phase==='draw')return '<div class="center"><small>请画出这个词</small><h2>'+esc(s.prompt||'上一棒留空，自由创作')+'</h2></div>'+
   board('board')+toolbarMarkup()+'<button class="primary" id="submitArt">交画给下一棒</button>'
- return '<h2>这幅画画的是什么？</h2>'+(s.prompt?board('guessBoard'):'<p>上一棒超时，画纸空白。试试自由联想！</p>')+
+ return '<h2>这幅画画的是什么？</h2><div class="center" id="guessHint" aria-live="polite"></div>'+(s.prompt?board('guessBoard'):'<p>上一棒超时，画纸空白。试试自由联想！</p>')+
   '<form id="guessForm"><input id="guess" required maxlength="32" autocomplete="off" placeholder="写下你猜到的词"><button class="primary">提交猜词</button></form>'
 }

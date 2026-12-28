@@ -1,6 +1,6 @@
 """Drawing relay. All room operations run under the shared game lock."""
 relay_rooms={}
-RELAY_LIMIT=8
+RELAY_LIMIT=12
 RELAY_TIMES={'draw':[30,60,90,120,180,300],'guess':[10,15,20,30,45,60,90,120]}
 
 def relay_settings(r,d):
@@ -67,7 +67,10 @@ def relay_invite(req,d,friends,now):
 
 def relay_phase(r,phase,now):
  r.update(phase=phase,answers={},stamp=secrets.token_hex(8),started=now)
- duration={'draw':r['draw'],'guess':r['guess'],'review':3*(r['steps']+1)+35,'best':45}
+ duration={'best':45}
+ if phase=='review':
+  final=r['chains'][r['index']][-1]['value']
+  duration['review']=3*r['steps']+(38 if final else 0)
  r['deadline']=now+duration.get(phase,0)
 
 def relay_art(value):
@@ -114,21 +117,38 @@ def relay_record(r):
   unsettled[ref]=dict(op='relay_result',id=ref,ts=int(time.time()),players=rows)
   mail.notify_all()
 
+def relay_finish_task(r,i,value):
+ task=r['tasks'][i]
+ r['chains'][task['book']].append(dict(by=i,value=value))
+ task.update(step=task['step']+1,deadline=None,stamp=secrets.token_hex(8))
+
+def relay_dispatch(r,now):
+ # Every seat receives books in order from the same neighbour. A completed
+ # entry stays on its chain until both the receiving seat and input are ready.
+ for i,task in enumerate(r['tasks']):
+  if task['deadline'] is not None and now>=task['deadline']:
+   relay_finish_task(r,i,None)
+ if all(t['step']==r['steps'] for t in r['tasks']):
+  r['step']=r['steps']
+  relay_phase(r,'review',now)
+  return
+ for i,task in enumerate(r['tasks']):
+  step=task['step']
+  if step==r['steps'] or task['deadline'] is not None:continue
+  book=(i-step)%len(r['people'])
+  if len(r['chains'][book])!=step+1:continue
+  phase='guess' if step%2 else 'draw'
+  task.update(book=book,phase=phase,deadline=now+r[phase],stamp=secrets.token_hex(8))
+
 def relay_advance(r,now):
  phase=r['phase']
  if phase in ('wait','done'):return
+ if phase=='play':return relay_dispatch(r,now)
  people=r['people']
  answers=r['answers']
  n=len(people)
  if len(answers)<n and now<r['deadline']:return
- if phase in ('draw','guess'):
-  for i,user in enumerate(people):
-   chain=r['chains'][(i-r['step'])%n]
-   chain.append(dict(by=i,value=answers.get(user)))
-  r['step']+=1
-  if r['step']==r['steps']:relay_phase(r,'review',now)
-  else:relay_phase(r,'guess' if phase=='draw' else 'draw',now)
- elif phase=='review':
+ if phase=='review':
   chain=r['chains'][r['index']]
   r['results'].append([sum(v==vote for v in answers.values()) for vote in (1,-1)] if chain[-1]['value'] else [0,0])
   r['index']+=1
@@ -143,16 +163,22 @@ def relay_advance(r,now):
 
 def relay_submit(r,user,d,now):
  phase=r['phase']
- require(d.get('stamp')==r['stamp'] and user not in r['answers'],'本轮已结束或已提交')
  value=d.get('value')
- if phase=='draw':value=relay_art(value)
- elif phase=='guess':
-  require(isinstance(value,str) and value.isprintable() and 1<=len(value.strip())<=32,'猜词需为 1–32 个字符')
-  value=value.strip()
- elif phase=='review':
+ if phase=='play':
+  i=list(r['people']).index(user)
+  task=r['tasks'][i]
+  require(task['deadline'] is not None and d.get('stamp')==task['stamp'],'本棒已结束或已提交')
+  if task['phase']=='draw':value=relay_art(value)
+  else:
+   require(isinstance(value,str) and value.isprintable() and 1<=len(value.strip())<=32,'猜词需为 1–32 个字符')
+   value=value.strip()
+  relay_finish_task(r,i,value)
+  return relay_dispatch(r,now)
+ require(d.get('stamp')==r['stamp'] and user not in r['answers'],'本轮已结束或已提交')
+ if phase=='review':
   require(now-r['started']>=3*r['steps'],'请看完本条接龙')
   final=r['chains'][r['index']][-1]['value']
-  require(type(value) is int and value in ((1,-1) if final else (0,)),'请判断最终结果对错')
+  require(final and type(value) is int and value in (1,-1),'请判断最终结果对错')
  elif phase=='best':
   eligible={str(c)+'-'+str(i) for c,chain in enumerate(r['chains']) for i in range(1,len(chain),2)
             if chain[i]['value'] and chain[i]['by']!=list(r['people']).index(user)}
@@ -173,14 +199,30 @@ def relay_view(code,r,user,d,now):
   state.update(draw=r['draw'],guess=r['guess'],difficulty=r['difficulty'],times=RELAY_TIMES,
                available=available,cats=[c for c in available if r['cats'] is None or c in r['cats']])
   return state
+ if phase=='play':
+  task=r['tasks'][me]
+  active=task['deadline'] is not None
+  state.update(stamp=task['stamp'],step=task['step'],steps=r['steps'],submitted=False,
+               phase=task['phase'] if active else 'pending',
+               count=sum(t['step'] for t in r['tasks']),total=r['steps']*len(people))
+  if not active:return state
+  state['left']=max(0,int(task['deadline']-now+.999))
+  chain=r['chains'][task['book']]
+  if d.get('known')!=task['stamp']:state['prompt']=chain[-1]['value']
+  if task['phase']=='guess':
+   word=chain[-2]['value']
+   if word and chain[-1]['value']:
+    category=next((c for c in r['hint_categories'] if word in hints[c]),None)
+    state['wordLength']=len(word)
+    state['category']=category
+    if category:
+     state['subcategory']=hints[category][word]
+  return state
  state.update(stamp=r['stamp'],step=r['step'],steps=r['steps'],index=r['index'],count=len(r['answers']),
               submitted=user in r['answers'],left=max(0,int(r['deadline']-now+.999)))
  if phase=='review':state['visible']=min(r['steps']+1,1+int((now-r['started'])/3))
  if d.get('known')==r['stamp']:return state
- if phase in ('draw','guess'):
-  # Never send the other books or the original word to a guesser.
-  state['prompt']=r['chains'][(me-r['step'])%len(people)][-1]['value']
- elif phase=='review':
+ if phase=='review':
   state['chain']=r['chains'][r['index']]
  else:
   state.update(chains=r['chains'],results=r['results'])
@@ -226,8 +268,10 @@ def relay_game(req,d):
   require(all(now-p['seen']<15 and (u==user or p['ready']) for u,p in people.items()),'请等待所有玩家上线并准备')
   n=len(people)
   words=sample_words(n,r['cats'],r['difficulty'])
-  r.update(chains=[[dict(value=w)] for w in words],steps=n+n%2,step=0,index=0,results=[])
-  relay_phase(r,'draw',now)
+  r['hint_categories']=r['cats'] or relay_categories()
+  r.update(chains=[[dict(value=w)] for w in words],steps=n-n%2,step=0,index=0,results=[])
+  r.update(phase='play',answers={},tasks=[dict(step=0,deadline=None) for _ in people])
+  relay_dispatch(r,now)
  elif action=='submit':relay_submit(r,user,d,now)
  elif action=='again':
   require(host and r['phase']=='done','请等待房主再开一局')

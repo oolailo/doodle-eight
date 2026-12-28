@@ -12,15 +12,15 @@ function review(s){
  if($('screen'))draw($('screen'),chain[visible%2?visible-2:visible-1].value)
  if(visible<chain.length)return
  const final=chain.at(-1).value
+ if(!final)return
  const vote=document.createElement('div')
  vote.className='vote center'
  vote.innerHTML='<h2>原题「'+esc(chain[0].value)+'」 → 最终结果「'+esc(final||'未作答')+'」</h2>'
  $('work').append(vote)
  if(s.submitted){vote.insertAdjacentHTML('beforeend','<p>已提交，等待其他玩家。</p>');return}
- if(!final)vote.insertAdjacentHTML('beforeend','<p>最后一棒未作答，本题不计票。</p>')
  const options=document.createElement('div')
  options.className='row'
- for(const [label,value] of (final?[['✓ 对',1],['✕ 错',-1]]:[['继续',0]])){
+ for(const [label,value] of [['✓ 对',1],['✕ 错',-1]]){
   const b=document.createElement('button')
   b.textContent=label
   b.onclick=()=>act('submit',{value})
@@ -105,11 +105,16 @@ function display(data){
   play.dataset.last=''
   if(changed){
    $('previewArt')?.close()
-   const stage={draw:'画图',guess:'猜词',review:'接龙回放',best:'最佳画作投票',done:'本局结束'}[s.phase]
+   const stage={pending:'接龙进度',draw:'画图',guess:'猜词',review:'接龙回放',best:'最佳画作投票',done:'本局结束'}[s.phase]
    play.innerHTML='<div class="box"><div class="row"><b>'+stage+
     (['draw','guess'].includes(s.phase)?' · 第 '+(s.step+1)+'/'+s.steps+' 棒':'')+'</b><span id="time" class="tag"></span></div>'+
     '<div class="progress"><div id="progress"></div></div><div id="work"></div></div>'+exit
    if(s.phase==='review')review(s)
+   else if(s.phase==='pending'){
+    $('work').innerHTML=s.step===s.steps?
+     '<div class="hero center"><h2>你的接龙已完成</h2><p>所有题目传完后，一起看回放。</p></div>':
+     '<div class="hero center"><h2>已交给下一位</h2><p>等待上一位传来'+(s.step%2?'画作':'猜词')+'，收到后自动开始计时。</p></div>'
+   }
    else if(s.phase==='best'||s.phase==='done')gallery(s)
    else{
     $('work').innerHTML=turn(s)
@@ -123,8 +128,17 @@ function display(data){
    }
    if(!same)window.scrollTo(0,0)
   }
+  if(s.phase==='guess'&&$('guessHint')&&s.wordLength){
+   const clue=[s.category,s.subcategory,s.wordLength+' 个字'].filter(Boolean).join(' · ')
+   if($('guessHint').textContent!==clue)$('guessHint').textContent=clue
+  }
+  if(s.total){
+   $('time').textContent='全房 '+s.count+'/'+s.total+' 棒'+(s.phase==='pending'?'':' · '+s.left+' 秒')
+   $('progress').style.width=100*s.count/s.total+'%'
+  }else{
   $('time').textContent=s.phase==='done'?s.players.length+' 人':s.count+'/'+s.players.length+' 已提交 · '+s.left+' 秒'
   $('progress').style.width=(s.phase==='done'?100:100*s.count/s.players.length)+'%'
+  }
  }
  $('exit').onclick=()=>{if(['wait','done'].includes(current.phase)||confirm('暂离后计时继续，可从大厅返回。'))act('leave')}
 }

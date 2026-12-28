@@ -226,7 +226,7 @@ if data['version']<49:
  g=g.replace("else 4096))", "else 32768 if self.path=='/game' else 4096))")
  g=g.replace("    busy=any(r['phase']", "    busy=relay_busy() or any(r['phase']")
 h=h[:h.index('function splitMix(')]+mix+h[h.index('function previewMix('):]
-data['version']=50
+data['version']=51
 if '  sync_categories(d)' not in g:
  g=g.replace("  hidden=set(d['hidden'])","  hidden=set(d['hidden'])\n  sync_categories(d)")
  g=g.replace("def draw(r,n):","def draw(r,n):\n refresh_categories(r)")

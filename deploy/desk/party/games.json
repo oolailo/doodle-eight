@@ -1,4 +1,4 @@
 [
   {"id":"draw","name":"你画我猜","description":"轮流画出题目，看看谁最先猜中。","seats":"1–12 人 · 4 个观战席","art":"pencil"},
-  {"id":"relay","name":"画图接龙","description":"你画我猜，下一棒照着猜词画。最后一起揭晓！","seats":"3–8 人 · 同时接龙","art":"relayArt"}
+  {"id":"relay","name":"画图接龙","description":"你画我猜，下一棒照着猜词画。最后一起揭晓！","seats":"3–12 人 · 同时接龙","art":"relayArt"}
 ]

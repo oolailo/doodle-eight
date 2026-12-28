@@ -24,6 +24,8 @@ setTimeout(()=>{
    draw:90,guess:30,difficulty:50,cats:['成语','自然','动物'],available:['成语','自然','动物'],times:{draw:[60,90,120],guess:[15,30,60]},
    host:true,hostIndex:0,me:0,steps:4,count:0,left:90,step:0,index:0}
  const stage=(phase,data)=>display({...base,phase,stamp:phase,...data})
+ stage('wait',{players:Array.from({length:12},(_,i)=>({nick:'玩家'+i,online:true,ready:true}))})
+ check(document.querySelectorAll('.seat.active').length===12,'full room');fits()
  stage('wait',{});check(!$('start').disabled,'start');fits()
  $('editRelay').click()
  const modal=$('relaySettings'),form=modal.querySelector('form')
@@ -63,15 +65,23 @@ setTimeout(()=>{
  const ink=calls.pop()
  check(ink[0].length===6,'draw')
  check(ink[6][6]===18&&ink[6][7]===1&&ink[7][0]===25&&ink[8][0]===10,'tools')
- stage('guess',{prompt:ink,step:1});fits()
+ stage('pending',{step:1,total:16,count:1});fits()
+ check(!$('board')&&!$('guessForm')&&$('work').textContent.includes('等待上一位'),'waiting')
+ stage('guess',{total:16,count:2,prompt:ink,step:1,category:'动物',subcategory:'哺乳动物',wordLength:3});fits()
  check($('guessBoard').toDataURL()===original,'identical drawing')
- $('guess').value='鹿';$('guessForm').requestSubmit()
+ check($('guessHint').textContent==='动物 · 哺乳动物 · 3 个字','initial hint')
+ $('guess').value='鹿'
+ stage('guess',{left:25})
+ check($('guessHint').textContent==='动物 · 哺乳动物 · 3 个字'&&$('guess').value==='鹿','hint on poll')
+ $('guessForm').requestSubmit()
  check(calls.pop()==='鹿','guess')
  const chain=[{value:'长颈鹿'},{by:0,value:ink},{by:1,value:'鹿'},{by:2,value:ink},{by:3,value:'梅花鹿'}]
  for(let visible=1;visible<=5;visible++){stage('review',{chain,visible});fits()}
  const verdict=document.querySelector('.vote')
  check(verdict.querySelectorAll('button').length===2&&verdict.textContent.includes('原题「长颈鹿」 → 最终结果「梅花鹿」'),'one verdict')
  verdict.querySelectorAll('button')[1].click();check(calls.pop()===-1,'vote')
+ stage('review',{stamp:'empty',chain:[...chain.slice(0,-1),{by:3,value:null}],visible:5})
+ check(!$('work').querySelector('button'),'skip missing answer')
  const galleryData={chains:[chain],results:[[4,0]]}
  stage('best',galleryData);fits()
  $('artList').children[1].click()
