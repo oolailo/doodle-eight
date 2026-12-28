@@ -13,19 +13,45 @@ function lobbyMarkup(){
  #playerLobby button:disabled,.primary:disabled{opacity:.58;box-shadow:none;cursor:default}
  #app:has(#playerLobby:not([hidden]))>svg{max-width:280px}
  </style>
- <div class="row"><h2>游戏大厅</h2><button id="refreshLobby">刷新房间</button></div>
+ <div class="row"><h2>你画我猜</h2><a href="/">切换游戏</a><button id="friendButton" onclick="showFriends()">好友清单</button><button id="refreshLobby">刷新房间</button></div>
  <div class="bank"><div class="row"><select id="newRoomType" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select><button class="gold" onclick="send('create',{public:$('newRoomType').value==='public'})">＋ 创建房间</button></div>
- <p>公共房会显示在大厅。私人房仅凭房号或邀请链接进入。</p>
+ <p>公共房会显示在大厅。私人房可凭房号、邀请链接或跟随房内好友进入。</p>
  <div class="row"><input id=room aria-label="六位房号" inputmode=numeric maxlength=6 placeholder="六位房号"><button onclick="send('join',{code:room.value.trim()})">加入</button><button onclick="send('watch',{code:room.value.trim()})">👀 观战</button></div></div>
  <div id="myRooms"></div>
+ <input type="search" id="findRoom" style="width:100%" placeholder="搜索公共房的房主昵称或房间名" aria-label="搜索房主或房间名">
+ <p id="noRooms" hidden>没有匹配的公共房</p>
  <div id="lobbyInfo" style="margin:16px 0 8px;font-weight:750">正在查找公共房…</div>
  <div class="roomList" id="publicRooms"></div>`
+}
+function friendContext(){
+ return {session,enterRoom(action,room){
+  if(!busy&&!session&&room.game==='draw')send(action,{code:room.code})
+ }}
+}
+function drawLobby(profile){
+ openLobby()
+ const raw=sessionStorage.getItem('party.follow')
+ if(!raw)return
+ sessionStorage.removeItem('party.follow')
+ let follow
+ try{follow=JSON.parse(raw)}catch{return}
+ if(follow?.game!=='draw'||!['join','watch'].includes(follow.action)||
+    !/^\d{6}$/.test(follow.code)||!(Date.now()-follow.time<60000))return
+ if(profile.rooms?.some(r=>r.code===follow.code))return
+ send(follow.action,{code:follow.code})
 }
 let lobbyTimer
 function openLobby(){
  clearInterval(lobbyTimer)
  const root=$('playerLobby'),info=$('lobbyInfo'),list=$('publicRooms'),mine=$('myRooms')
- let pending=false,signature=''
+ let pending=false,signature='',nextCheck=0
+ function filterRooms(){
+  const q=$('findRoom').value.trim().toLowerCase()
+  const cards=[...list.querySelectorAll('.roomCard')]
+  for(const card of cards)card.hidden=!card.dataset.search.includes(q)
+  $('noRooms').hidden=!cards.length||cards.some(card=>!card.hidden)
+ }
+ $('findRoom').oninput=filterRooms
  async function update(){
   if(!root.isConnected||root.hidden){clearInterval(lobbyTimer);return}
   if(pending||document.hidden)return
@@ -34,6 +60,11 @@ function openLobby(){
    const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'lobby'}),signal:AbortSignal.timeout(6000)})).json()
    if(!root.isConnected||root.hidden)return
    if(r.error){if(r.error.includes('失效'))home();else info.textContent=r.error;return}
+   if(Date.now()>nextCheck){
+    nextCheck=Date.now()+10000
+    const button=$('friendButton')
+    friendRequest('list',{badgeOnly:true}).then(count=>friendBadge(button,count)).catch(()=>{})
+   }
    const live=r.public.filter(x=>x.playing).length
    info.textContent='公共房 · 准备中 '+(r.public.length-live)+' · 游戏中 '+live
    const next=JSON.stringify(r)
@@ -46,7 +77,7 @@ function openLobby(){
     card.className='bank row'
     const label=document.createElement('div')
     const title=document.createElement('b')
-    title.textContent='房间 '+room.code+' · '+phases[room.phase]
+    title.textContent=room.title+' · '+room.code+' · '+phases[room.phase]
     const detail=document.createElement('div')
     detail.style.fontSize='14px'
     detail.textContent=room.watching?'观战席 '+(room.seat+1):(room.seat+1)+' 号座位 · '+room.score+' 分'
@@ -66,7 +97,8 @@ function openLobby(){
     const card=document.createElement('section')
     card.className='roomCard'+(x.playing?' live':'')
     const status=x.playing?'游戏中 · 第 '+x.cycle+'/'+x.rounds+' 轮':x.count===1?'等待玩家加入':'准备中 · '+x.ready+'/'+(x.count-1)+' 人就绪'
-    card.innerHTML='<div class="row"><b>房间 '+esc(x.code)+'</b><small>'+status+'</small></div><p>房主 '+esc(x.host)+' · 玩家 '+x.count+'/12 · 观战 '+x.watching+'/4</p>'
+    card.dataset.search=(x.title+'\n'+x.host).toLowerCase()
+    card.innerHTML='<div class="row"><b style="overflow-wrap:anywhere">'+esc(x.title)+'</b><small>'+status+'</small></div><p>'+esc(x.code)+' · 房主 '+esc(x.host)+' · 玩家 '+x.count+'/12 · 观战 '+x.watching+'/4</p>'
     const actions=document.createElement('div')
     actions.className='row'
     if(r.rooms.some(y=>y.code===x.code))actions.textContent='已在房间，可从上方返回'
@@ -83,6 +115,7 @@ function openLobby(){
     }
     card.append(actions);list.append(card)
    }
+   filterRooms()
   }catch{info.textContent='房间列表更新失败，稍后自动重试'}
   finally{pending=false}
  }
@@ -90,8 +123,14 @@ function openLobby(){
  update();lobbyTimer=setInterval(update,4000)
 }
 function visibilityControls(s){
- const title=s.public?'公共房 · 大厅可见':'私人房 · 仅凭房号加入'
- return '<div class="bank row"><b>'+title+'</b>'+(s.host?'<button onclick="send(\'visibility\',{public:'+(!s.public)+'})">切换为'+(s.public?'私人房':'公共房')+'</button>':'')+'</div>'
+ const title=s.public?'公共房 · 大厅可见':'私人房 · 好友可跟随'
+ return '<div class="bank row" style="flex-wrap:wrap"><b>'+title+'</b><button onclick="showFriends()">邀请好友</button>'+(s.host?'<button onclick="renameRoom()">修改房间名</button><button onclick="send(\'visibility\',{public:'+(!s.public)+'})">切换为'+(s.public?'私人房':'公共房')+'</button>':'')+'</div>'
+}
+function renameRoom(){
+ const title=prompt('房间名（1–20 个字符）',state.title)?.trim()
+ if(!title||title===state.title)return
+ if([...title].length>20)return alert('房间名最多 20 个字符')
+ send('room_title',{title})
 }
 function readyControls(s,done){
  const others=s.players.filter(u=>!u[5])

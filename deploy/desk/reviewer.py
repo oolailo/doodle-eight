@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS match_stats(
  rounds INTEGER NOT NULL, score INTEGER NOT NULL, likes INTEGER NOT NULL,
  PRIMARY KEY(name,match_id));
 CREATE TABLE IF NOT EXISTS players(name TEXT PRIMARY KEY COLLATE NOCASE,salt BLOB NOT NULL,verifier BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS friendships(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL,
+ accepted INTEGER NOT NULL DEFAULT 0, CHECK(sender<>recipient), UNIQUE(sender,recipient));
+CREATE INDEX IF NOT EXISTS by_recipient ON friendships(recipient);
 CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY,code TEXT UNIQUE,expires INT,until INT);
 CREATE TABLE IF NOT EXISTS words(w TEXT PRIMARY KEY,c TEXT,h TEXT,t TEXT,paused INT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS votes(pic TEXT,seat INT,w TEXT,tag TEXT,closed INT DEFAULT 0,PRIMARY KEY(pic,seat));
@@ -43,7 +47,7 @@ def init(path):
  packs=json.loads(next(l for l in path.read_text().splitlines() if l.startswith('packs='))[6:])
  if not packs:raise RuntimeError('Historical release requires encrypted recovery')
  rows=[(w,c,h,levels[i]) for c,g in packs.items() for h,tiers in g.items() for i,s in enumerate(tiers) for w in s.split()]
- cats=list(packs)
+ cats=list(dict.fromkeys([*packs,'诗词歌赋']))
  aliases=set(json.loads((root/'aliases.json').read_text()))
  with db:
   db.executemany('insert into words(w,c,h,t) values(?,?,?,?) on conflict(w) do update set c=excluded.c,h=excluded.h,t=excluded.t',rows)
@@ -91,8 +95,34 @@ def player_stats(name):
                   coalesce(sum(hits),0) hits,coalesce(sum(draw_hits),0) draw_hits
                   from match_stats where name=?""",name))
 
+def friendships(d):
+ name,cmd=d['name'],d['cmd']
+ require(one('select 1 from players where name=? and disabled=0',name),'账号不可用')
+ if cmd=='add':
+  peer=one('select name from players where nickname=? and disabled=0',clean(d,'nickname',10))
+  require(peer,'未找到该昵称')
+  other=peer[0]
+  require(other!=name,'不能添加自己')
+  require(not one('select 1 from friendships where (sender=? and recipient=?) or (sender=? and recipient=?)',name,other,other,name),'已是好友或已有申请，请查看清单')
+  for user in (name,other):
+   require(one('select count(*) from friendships where sender=? or recipient=?',user,user)[0]<100,'好友或申请已满')
+  run('insert into friendships(sender,recipient) values(?,?)',name,other)
+ elif cmd in ('accept','remove'):
+  if cmd=='accept':
+   changed=run('update friendships set accepted=1 where id=? and recipient=? and accepted=0',d['id'],name)
+  else:
+   changed=run('delete from friendships where id=? and (sender=? or recipient=?)',d['id'],name,name)
+  require(changed.rowcount,'好友关系已变化，请刷新')
+ else:require(cmd in ('list','invite'),'无效操作')
+ rows=run("""select f.id,f.accepted,f.recipient=? incoming,p.name,p.nickname
+             from friendships f join players p on p.name=case when f.sender=? then f.recipient else f.sender end
+             where (f.sender=? or f.recipient=?) and p.disabled=0
+             order by accepted,incoming desc,p.nickname""",name,name,name,name)
+ return dict(friends=[dict(row) for row in rows])
+
 def request(d):
  op=d['op'];now=int(time.time())
+ if op=='player_friends':return friendships(d)
  if op=='match_result':
   db.executemany('insert or ignore into match_stats(name,match_id,rounds,score,likes,hits,draw_hits) values(?,?,?,?,?,?,?)',
                  [(name,d['id'],d['rounds'],score,likes,hits,draw_hits) for name,score,likes,hits,draw_hits in d['players']])
@@ -227,7 +257,8 @@ def worker():
      with db:
       saved=one('select result from receipts where id=?',ref)
       result=json.loads(saved[0]) if saved else request(d)
-      if not saved and d['op'] in ('pause','submit','review','resolve','account_state','vote_state'):
+      if not saved and (d['op'] in ('pause','submit','review','resolve','account_state','vote_state') or
+                        d['op']=='player_friends' and d['cmd'] in ('add','accept','remove')):
        run('insert into receipts values(?,?,?)',ref,int(time.time()),json.dumps(result))
       results[ref]=result
     except ValueError as e:results[ref]={'error':str(e)[:100]}

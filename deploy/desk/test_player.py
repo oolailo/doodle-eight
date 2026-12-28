@@ -7,7 +7,7 @@ def test_player():
  with tempfile.TemporaryDirectory() as folder:
   root=Path(folder)
   shutil.copy(base/'reviewer.py',root)
-  (root/'index.html').write_text(release['html'],encoding='utf8')
+  (root/'index.html').write_bytes(release['html'].encode())
   (root/'game.py').write_text(release['game'],encoding='utf8')
   for js in re.findall(r'<script>(.*?)</script>',release['html'],re.S):
    subprocess.run(['node','--check'],input=js.encode(),check=True)
@@ -22,6 +22,15 @@ def test_player():
   db=worker['db']
   try:
    game=runpy.run_path(str(root/'game.py'))
+   route=game['party_page']
+   home=route('/')
+   assert set(game['game_modules'])=={x['id'] for x in json.loads((base/'party/games.json').read_text(encoding='utf8'))}
+   assert route('/?game=draw')==route('/?v=desk22')==release['html'].encode()
+   assert route('/?game=unknown')==home and len(home)<len(game['page'])/2
+   assert all(marker not in home for marker in (b'new WebSocket',b'<canvas',b'function pump(',b"action:'lobby'",b'function openLobby'))
+   assert b'function showFriends()' in home and b'playerPanel(chooseGame)' in home
+   subprocess.run(['node',str(base/'test_party.cjs')],input=home,check=True)
+   print('Home bytes:',len(home),'Draw bytes:',len(game['page']))
    account=game['player_account']
    play=game['player_game']
    def dispatch(d,wait=True):
@@ -64,6 +73,7 @@ def test_player():
    assert account(a,dict(action='status'))['nickname']=='小画家'
    assert account(b,dict(action='status'))['name']=='Bob'
    room=play(a,dict(a='create',name='fake'))
+   assert room['title']=='小画家的房间'
    assert room['players'][0][0]=='小画家' and 'Alice' not in json.dumps(room)
    joined=play(b,dict(a='join',code=room['code']))
    guest_poll=dict(code=room['code'],key=joined['key'])
@@ -156,9 +166,41 @@ def test_player():
    def public():
     return {x['code']:x for x in account(viewers[2],dict(action='lobby'))['public']}
    assert not public()[code]['playing']
+   rejected(move,b,bob,'room_title',title='越权')
+   rejected(move,a,new,'room_title',title='  ')
+   rejected(move,a,new,'room_title',title='画'*21)
+   move(a,new,'room_title',title='  周末画室  ')
+   assert public()[code]['title']=='周末画室' and public()[code]['host']=='Alice'
    rejected(move,b,bob,'visibility',public=False)
    move(a,new,'visibility',public=False)
    assert code not in public()
+   def friends(req,cmd='list',**kwargs):
+    return account(req,dict(action='friends',cmd=cmd,**kwargs))['friends']
+   visitor=viewers[2]
+   rejected(friends,browser())
+   rejected(friends,a,'add',nickname='Alice')
+   outgoing=friends(a,'add',nickname='Guest2')[0]
+   fid=outgoing['id']
+   assert not outgoing['accepted'] and not outgoing['incoming'] and 'rooms' not in outgoing
+   rejected(friends,a,'accept',id=fid)
+   rejected(friends,b,'accept',id=fid)
+   rejected(friends,visitor,'add',nickname='Alice')
+   assert friends(visitor)[0]['incoming'] and 'rooms' not in friends(visitor)[0]
+   assert friends(visitor,'accept',id=fid)[0]['accepted']
+   assert friends(a)[0]['online'] and not friends(b)
+   rejected(friends,a,'invite',id=fid,code=code,key=bob['key'])
+   friends(a,'invite',id=fid,code=code,key=new['key'])
+   assert account(visitor,dict(action='friends',atHome=True,badgeOnly=True))=={'count':1}
+   listing=friends(visitor)[0]
+   assert 'name' not in listing
+   entry=next(x for x in listing['rooms'] if x['code']==code)
+   assert entry['game']=='draw' and entry['gameName']=='你画我猜'
+   assert entry['private'] and entry['invited'] and entry['title']=='周末画室'
+   seat=play(visitor,dict(a='join',code=entry['code']))
+   move(visitor,seat,'leave')
+   rejected(friends,b,'remove',id=fid)
+   assert friends(a,'remove',id=fid)==[] and not friends(visitor)
+   rejected(friends,a,'invite',id=fid,code=code,key=new['key'])
    move(a,new,'visibility',public=True)
    rejected(move,a,new,'ready',value=True)
    move(b,bob,'ready',value=True)
@@ -189,8 +231,9 @@ def test_player():
    rejected(play,b,dict(a='watch',code=code))
    assert kick(a,new,'Guest1',3)['phase']=='wait'
    active['removed']['Bob']=0
-   assert play(b,join)['players'][1][0]=='蓝鲸'
-   assert len(kick(a,new,'蓝鲸',4)['players'])==1
+   returned=play(b,join)['players'][1]
+   assert returned[0]=='蓝鲸'
+   assert len(kick(a,new,'蓝鲸',returned[4])['players'])==1
    # Simulate an unchanged drawing, 20 recognition requests and a late reply.
    vision=game['process_vision']
    active.update(phase='play',turn=0,local=True,bot=dict(name='AI',solved=0,score=0),

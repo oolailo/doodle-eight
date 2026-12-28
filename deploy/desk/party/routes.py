@@ -1,0 +1,12 @@
+from urllib.parse import urlsplit,parse_qs
+
+game_modules={
+ 'draw':dict(page=page,public=public_rooms,resume=resume_list,invite=invite_to_game,
+             presence=draw_presence,play=player_game)
+}
+
+def party_page(path):
+ params=parse_qs(urlsplit(path).query)
+ selected=params.get('game',[''])[0]
+ if not selected and params.get('v')==['desk22']:selected='draw'
+ return game_modules[selected]['page'] if selected in game_modules else PARTY_HOME

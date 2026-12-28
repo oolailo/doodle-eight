@@ -1,83 +1,7 @@
-function playerPanel(){
- const panel=$('playerPanel'), lobby=$('playerLobby')
- let register=false
- function form(){
-  panel.innerHTML=`<form style="max-width:360px;margin:auto;text-align:left">
-   <h2>${register?'注册玩家账号':'玩家登录'}</h2>
-   <p>${register?'账号名用于登录，其他玩家看到的是昵称。':'请使用账号名登录，修改昵称不影响登录。'}</p>
-   <label>账号名<input name="username" required maxlength="10" autocomplete="username" placeholder="2–10 位汉字、字母、数字或下划线"></label>
-   ${register?'<label style="display:block;margin-top:12px">游戏昵称<input name="nickname" required minlength="2" maxlength="10" autocomplete="nickname" placeholder="2–10 位汉字、字母、数字或下划线"></label>':''}
-   <label style="display:block;margin-top:12px">密码<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="${register?'new':'current'}-password" placeholder="至少 8 个字符"></label>
-   ${register?'<label style="display:block;margin-top:12px">确认密码<input name="confirmPassword" type="password" required maxlength="128" autocomplete="new-password" placeholder="再次输入密码" aria-describedby="passwordHint"></label><div id="passwordHint" role="alert" style="color:#bd382c;font-size:14px"></div>':''}
-   <button class="primary">${register?'注册并登录':'登录'}</button>
-   <button type="button" style="display:block;margin:16px auto 0">${register?'已有账号，去登录':'没有账号？注册'}</button>
-  </form>`
-  const f=panel.querySelector('form')
-  f.querySelector('[type=button]').onclick=()=>{register=!register;form()}
-  const {username,password,confirmPassword}=f.elements
-  function matches(){
-   const mismatch=confirmPassword.value!==password.value
-   $('passwordHint').textContent=mismatch?'两次输入的密码不一致，请重新确认。':''
-   confirmPassword.setAttribute('aria-invalid',String(mismatch))
-   return !mismatch
-  }
-  if(register){
-   confirmPassword.onblur=()=>{if(confirmPassword.value)matches()}
-   f.oninput=()=>{if($('passwordHint').textContent)matches()}
-  }
-  f.onsubmit=e=>{
-   e.preventDefault()
-   if(register&&!matches())return confirmPassword.focus()
-   request(register?'register':'login',username.value,password.value,f.elements.nickname?.value)
-  }
- }
- async function request(action,name,password,nickname){
-  panel.inert=true
-  $('msg').textContent=''
-  try{
-   const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action,name,password,nickname})})).json()
-   if(!panel.isConnected)return
-   if(r.error)throw Error(r.error)
-   lobby.hidden=!r.name
-   if(!r.name)return form()
-   panel.innerHTML='<div class="row" style="flex-wrap:wrap"><b></b><button id="renamePlayer">修改昵称</button><button id="myStats" style="background:#eee7ff;margin-left:auto">我的战绩</button><button id="signOut">退出登录</button></div>'
-   panel.querySelector('b').textContent='你好，'+r.nickname
-   openLobby()
-   $('myStats').onclick=()=>showStats(r.nickname)
-   $('renamePlayer').onclick=()=>{
-    const modal=document.createElement('dialog')
-    modal.innerHTML='<form><h2>修改昵称</h2><small></small><label style="display:block">游戏昵称<input name="nickname" autocomplete="nickname" required minlength="2" maxlength="10"></label><p>2–10 位汉字、字母、数字或下划线。新昵称将在下次入房时使用。</p><div role="alert" style="color:#bd382c"></div><button type="button">取消</button> <button style="background:#ffcf36">保存昵称</button></form>'
-    const f=modal.querySelector('form'),input=f.elements.nickname
-    modal.querySelector('small').textContent='登录账号：'+r.name
-    input.value=r.nickname
-    f.querySelector('button').onclick=()=>modal.close()
-    modal.onclose=()=>modal.remove()
-    f.onsubmit=async e=>{
-     e.preventDefault()
-     f.inert=true
-     try{
-      const data=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'rename',nickname:input.value.trim()})})).json()
-      if(data.error)throw Error(data.error)
-      r.nickname=data.nickname
-      panel.querySelector('b').textContent='你好，'+r.nickname
-      modal.close()
-     }catch(err){f.querySelector('[role=alert]').textContent=err.message}
-     finally{f.inert=false}
-    }
-    document.body.appendChild(modal);modal.showModal();input.select()
-   }
-   $('signOut').onclick=()=>request('logout')
-  }catch(e){
-   if(action==='status')form()
-   $('msg').textContent=e.message
-  }finally{panel.inert=false}
- }
- request('status')
-}
 async function showStats(name){
  const dialog=document.createElement('dialog')
  dialog.style.width='min(410px,90vw)'
- dialog.innerHTML='<h2>我的战绩</h2><strong></strong><div role="status" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">正在读取…</div><p>仅统计已结算的对局。每人作画一次算一轮，观战不计入战绩。自己的画被玩家或 AI 猜中，每题只计一次。两项题数从 V38 起统计。</p><button autofocus>返回大厅</button>'
+ dialog.innerHTML='<h2>你画我猜 · 我的战绩</h2><strong></strong><div role="status" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">正在读取…</div><p>仅统计已结算的对局。每人作画一次算一轮，观战不计入战绩。自己的画被玩家或 AI 猜中，每题只计一次。两项题数从 V38 起统计。</p><button autofocus>返回大厅</button>'
  dialog.querySelector('strong').textContent=name
  dialog.querySelector('button').onclick=()=>dialog.close()
  dialog.onclose=()=>dialog.remove()
@@ -139,7 +63,7 @@ function renderWatch(s){
  if(lobby){
   view='watchLobby'
   const title=s.phase==='wait'?'等待房主开始':'本局结束'
-  const markup='<article><h2>房间 '+esc(s.code)+' · 观战中</h2><p>'+title+'</p><div>'+scores+'</div>'+watchSeats(s)+'<button onclick="send(\'leave\')">退出观战</button></article>'
+  const markup='<article><h2>'+esc(s.title)+' · '+esc(s.code)+' · 观战中</h2><p>'+title+'</p><div>'+scores+'</div>'+watchSeats(s)+'<button onclick="send(\'leave\')">退出观战</button></article>'
   if(A.dataset.sig!==markup){A.innerHTML=markup;A.dataset.sig=markup}
   return
  }

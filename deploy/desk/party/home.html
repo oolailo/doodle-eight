@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>派对游戏</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff9e9 radial-gradient(#ded4ba 1px,transparent 1px) 0 0/20px 20px;color:#252337;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,920px);margin:clamp(18px,5vh,60px) auto;padding:0 5px}
+h1{text-align:center;letter-spacing:.1em;font-size:clamp(38px,8vw,64px);line-height:1.15;margin:0 0 28px;font-weight:1000}
+h1 span{display:inline-block;transform:rotate(-5deg);color:#ffd343;-webkit-text-stroke:1.6px #252337;text-shadow:2px 4px #252337}
+h1 span:nth-child(even){transform:rotate(5deg);color:#ff9078}
+h1 span:nth-child(3){color:#84dcff}h1 span:last-child{color:#bba0ff}
+h2{font-size:23px;margin:0}
+p,small{color:#645e70;font-size:14px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+button,input,dialog,#playerPanel,.game{border:2px solid #252337;border-radius:14px;color:inherit;font:inherit;background:white}
+input{padding:10px;display:block;width:100%;margin-top:5px}
+button,.go{padding:8px 13px;cursor:pointer;font-weight:750;box-shadow:1px 3px #252337}
+button:active,.game:active{transform:translateY(2px);box-shadow:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #9066ed;outline-offset:3px}
+dialog{width:min(94vw,440px);padding:20px}dialog::backdrop{background:#25233788}
+#playerPanel,.game{border-width:3px;border-radius:22px;box-shadow:4px 5px #252337}
+#playerPanel{max-width:448px;margin:auto;padding:22px}
+#playerPanel:has(+ #playerLobby:not([hidden])){max-width:none;padding:14px 18px}
+#playerPanel b{margin-right:auto}
+.primary{width:100%;margin-top:20px;background:#ffcf36}
+#msg{text-align:center;color:#a52c37;margin:12px auto}
+#friendButton{background:#e7dcff}
+#games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:22px;margin-top:18px}
+.game{display:flex;align-items:center;justify-content:space-between;text-decoration:none;padding:clamp(16px,4vw,32px);background:#ffe286;overflow:hidden}
+.game h3{font-size:clamp(26px,5vw,40px);margin:6px 0}
+.game p{color:#443646;margin:0 0 20px}
+.game svg{width:38%;max-width:280px;flex-shrink:0}
+.go{display:inline-block;border:2px solid;border-radius:14px;background:white}
+@media(max-width:500px){.game svg{width:32%}#playerPanel b{width:100%}button{font-size:14px}}
+</style>
+<main>
+ <h1><span>派</span><span>对</span><span>游</span><span>戏</span></h1>
+ <div id="playerPanel">正在检查登录状态…</div>
+ <section id="playerLobby" hidden>
+  <div class="row" style="margin-top:30px"><h2>选择游戏</h2><button id="friendButton" onclick="showFriends()">好友清单</button></div>
+  <div id="games"></div>
+ </section>
+ <div id="msg" role="alert"></div>
+</main>
+<template id="pencil">
+ <svg viewBox="0 0 240 184" aria-hidden="true" fill="none" stroke="#252337" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="rotate(-9 105 92)">
+   <rect x="20" y="25" width="156" height="136" rx="16" fill="#252337"/>
+   <rect x="15" y="19" width="156" height="136" rx="16" fill="#fffefa"/>
+   <path d="M48 93Q45 75 55 65L58 40 80 56Q96 50 109 56L132 40 133 69Q147 98 123 112Q82 130 57 109Z" fill="#d1baff"/>
+   <path d="M71 78v5m42-5v5M84 89q4 8 9 1 5 7 10 0M57 92l-20-3m19 10-18 5m92-12 16-3m-17 10 15 5"/>
+   <path d="M48 134q31-12 52-2t41 0" stroke="#8750d7"/>
+  </g>
+  <g transform="rotate(29 175 100)">
+   <rect x="154" y="18" width="42" height="116" rx="8" fill="#ff886c"/>
+   <path d="M154 43h42v14h-42z" fill="#96daff"/>
+   <path d="M154 132l21 37 21-37Z" fill="#ffe2bb"/><path d="M168 158h14l-7 11Z" fill="#252337"/>
+   <path d="M166 76v4m17-4v4m-14 9q6 7 12 0"/>
+  </g>
+  <path d="M199 123l5 14 14 5-14 5-5 14-5-14-14-5 14-5Z" fill="#fff"/>
+ </svg>
+</template>
+<script>
+/* SHARED */
+const $=id=>document.getElementById(id)
+const games=/* CATALOG */
+let pulse,checking=false
+function friendContext(){
+ return {session:null,atHome:true,enterRoom(action,room){
+  if(!games.some(g=>g.id===room.game))return
+  sessionStorage.setItem('party.follow',JSON.stringify({game:room.game,code:room.code,action,time:Date.now()}))
+  location.assign('/?game='+room.game)
+ }}
+}
+async function checkMessages(){
+ if(checking||document.hidden||$('playerLobby').hidden||document.querySelector('dialog[open] .friendRow'))return
+ checking=true
+ try{
+  const count=await friendRequest('list',{badgeOnly:true})
+  friendBadge($('friendButton'),count)
+ }catch(e){
+  if(e.message.includes('失效'))location.reload()
+ }finally{checking=false}
+}
+function chooseGame(profile){
+ const list=$('games')
+ list.replaceChildren()
+ for(const game of games){
+  const link=document.createElement('a')
+  link.className='game'
+  link.href='/?game='+game.id
+  link.innerHTML='<div><b></b><h3></h3><p></p><span class="go"></span></div>'
+  link.querySelector('b').textContent=game.seats
+  link.querySelector('h3').textContent=game.name
+  link.querySelector('p').textContent=game.description
+  const active=profile.rooms?.some(room=>room.game===game.id)
+  link.querySelector('.go').textContent=active?'返回游戏 →':'进入游戏 →'
+  if($(game.art))link.append($(game.art).content.cloneNode(true))
+  list.append(link)
+ }
+ clearInterval(pulse)
+ checkMessages()
+ pulse=setInterval(checkMessages,12000)
+}
+if(/^#\d{6}$/.test(location.hash))location.replace('/?game=draw'+location.hash)
+else{
+ playerPanel(chooseGame)
+ document.addEventListener('visibilitychange',checkMessages)
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+}
+</script>
+</html>

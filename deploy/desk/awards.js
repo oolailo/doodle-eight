@@ -20,7 +20,7 @@ function stepAward(n){paused=true;awardPage=(awardPage+n+awardPages())%awardPage
 function toggleAward(){paused=!paused;scheduleAward()}
 function displayAward(){
  const {rows,best,rounds}=recap,body=$('awardBody')
- $('awardCount').textContent='涂鸦派对 · 本局颁奖　'+(awardPage+1)+' / '+awardPages()
+ $('awardCount').textContent='派对游戏 · 本局颁奖　'+(awardPage+1)+' / '+awardPages()
  $('awardMeter').innerHTML=Array.from({length:awardPages()},(_,i)=>i).map(i=>'<i class="'+(i===awardPage?'on':'')+'"></i>').join('')
  let page=''
  if(awardPage===0){

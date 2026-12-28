@@ -1,4 +1,19 @@
-# 题库后台与房间语音
+# 派对游戏
+
+访问 `/` 登录并选择游戏。`/?game=draw` 打开你画我猜，旧版 `/?v=desk22#房号` 和 `/#房号` 邀请链接仍可使用。两个页面使用相同的登录 Cookie 和好友关系。首页只有游戏目录和通用功能，登录后每 12 秒查询好友消息数，页面隐藏时暂停刷新。
+
+## 项目结构
+
+- `party/home.html` 和 `party/games.json` 定义首页与游戏目录。卡片只展示游戏介绍，不加载游戏脚本。
+- `party/account.js`、`party/account.py` 和 `party/friends.js` 负责通用账号与好友功能。`reviewer.py` 保存账号、好友关系和审核记录。
+- `party/routes.py` 注册各游戏的页面、公开房间、可恢复座位、邀请、好友状态和游戏操作。旧客户端未指定游戏时使用 `draw`。
+- `player.py`、`player.html`、`lobby.js` 等负责你画我猜。战绩仍按你画我猜规则统计。
+
+增加游戏时，在目录和服务端注册相同的游戏 ID，并在构建器中单独打包该游戏的页面与逻辑。新游戏的请求应带上 `game` 字段。按游戏隔离房间与战绩数据，复用账号和好友模块。
+
+在此目录运行 `python build_player.py` 生成部署包，再运行 `python test_player.py`、`node test_reconnect.cjs` 和 `node test_mobile_awards.cjs`。构建器会读取现有 `../release.json` 中的游戏主体和题库，请保留该文件。
+
+## 题库后台与房间语音
 
 游戏包 deploy/release.json 包含管理界面与语音转发。管理入口 /admin。后端用独立受限账号运行 reviewer.py，与 aliases.json 同目录，数据库 reviews.db 和密钥不进入仓库。每次切换题库后需重新启动审核进程以载入新分类。备份使用 SQLite 在线备份接口。
 

@@ -26,7 +26,7 @@ for(const [width,full,short] of [[390,820,350],[800,380,168]]){
 const elements={},drawn=[]
 const ui={clearTimeout(){},setTimeout(){},esc:x=>x,ctx:null,paint:v=>drawn.push(v),
  $:k=>elements[k]??={addEventListener(){},getContext(){}}}
-vm.runInNewContext(html.slice(html.indexOf('let recap=null'),html.indexOf('function playerPanel()'))+
+vm.runInNewContext(html.slice(html.indexOf('let recap=null'),html.indexOf('function playerPanel('))+
  ';recap={best:{likes:2,works:[1,2,3,4,5].map(name=>({name,word:name}))}};artLines=[[1],[2],[3],[4],[5]];awardPage=1;for(let i=0;i<5;i++)stepAward(1)',ui)
 assert.deepEqual(drawn,[1,2,3,4,5])
 assert(elements.awardCount.textContent.endsWith('7 / 7'))

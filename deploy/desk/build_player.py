@@ -21,8 +21,13 @@ if data['version']==22:
  h='\n'.join('playerPanel()' if 'doodleNick' in l and 'getItem' in l else l for l in h.split('\n') if not ('doodleNick' in l and 'setItem' in l))
 g=g.replace("elif self.path=='/feedback':result=feedback(d)", "elif self.path=='/feedback':\n    with lock:check_seat(self,d)\n    result=feedback(d)")
 g=g.replace("   room=rooms[code];player=room['players'][key]", "   check_seat(req,d);room=rooms[code];player=room['players'][key]") if 'check_seat(req,d);room=' not in g else g
-g=embed(g,'# Sessions live' if '# Sessions live' in g else 'class Handler(', 'class Handler(', 'player.py')
-h=embed(h,'function playerPanel()' if 'function playerPanel()' in h else 'function home()', 'function home()', 'player.html')
+def source(file):return (base/file).read_text(encoding='utf-8-sig')
+shared=source('party/account.js')+'\n'+source('party/friends.js')
+catalog=json.loads(source('party/games.json'))
+home=source('party/home.html').replace('/* SHARED */',shared).replace('/* CATALOG */',json.dumps(catalog,ensure_ascii=False).replace('<',r'\u003c'))
+server=source('party/account.py')+'\n'+source('player.py')+'\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
+g=g[:g.index('# Sessions live' if '# Sessions live' in g else 'class Handler(')]+server+g[g.index('class Handler('):]
+h=h[:h.index('function playerPanel(' if 'function playerPanel(' in h else 'function home()')]+shared+'\n'+source('player.html')+'\n'+h[h.index('function home()'):]
 admin=(base/'admin.html').read_text(encoding='utf8')
 g='\n'.join('ADMIN='+repr(admin) if line.startswith('ADMIN=') else line for line in g.split('\n'))
 bridge=(base/'bridge.py').read_text(encoding='utf8')
@@ -186,8 +191,24 @@ if data['version']<39:
  r['art'].append([v for line in r['lines'] for v in line])
 """+g[end:]
  g=g.replace("art=json.loads(r['art']) if result","art=r['art'] if result")
-h=embed(h,'let recap=null','function playerPanel()','awards.js')
-data['version']=39
+h=embed(h,'let recap=null','function playerPanel(','awards.js')
+if data['version']<40:
+ g=g.replace(" if a=='visibility':", """ if a=='room_title':
+  require(key==host and r['phase'] in ('wait','done'),'仅房主可在开局前修改房间名')
+  title=d.get('title')
+  require(isinstance(title,str) and 1<=len(title.strip())<=20 and title.isprintable(),'房间名需为 1–20 个可见字符')
+  r['title']=title.strip()
+ if a=='visibility':""")
+ h=h.replace('s.prepared,s.public,','s.prepared,s.public,s.title,')
+ h=h.replace('<h2>房间 ${s.code}', '<h2 style="overflow-wrap:anywhere">${esc(s.title)} · ${s.code}')
+if data['version']<41:
+ h=h.replace('playerPanel()\nroom.value','playerPanel(drawLobby,showStats)\nroom.value')
+ h=h.replace('?v=desk22#','?game=draw#').replace('你画我猜 · 12 人派对','你画我猜 · 派对游戏').replace('🎨 涂鸦派对','🎨 派对游戏')
+start=g.index('\n',g.index("   return self.send(b'busy'"))
+g=g[:start]+"\n  self.send(party_page(self.path),'text/html')\n"+g[g.index(' def do_POST(self):',start):]
+g=g.replace("with lock:result=player_game(self,d)","with lock:result=selected_game(d)['play'](self,d)")
+data['version']=41
+assert 'playerPanel(drawLobby,showStats)' in h and 'self.send(party_page(self.path)' in g
 assert "artist['draw_hits']+=1" in g
 assert "u['likes'],u['hits'],u['draw_hits']]" in g
 assert '请等待所有玩家准备' in g and 'readyControls(s,done)' in h
@@ -196,6 +217,6 @@ assert 'bulletView(s)' in h and "add_bullet(r,AI" in g
 assert 'def advance_turn(r,t):' in g
 assert 'tasks=dict(list(unsettled' in g and "['likes']+=likes" in g
 assert "send('watch'" in h and 'if(s.watching)renderWatch(s)' in h
-assert 'result=player_game(self,d)' in g and 'if hasattr(self,\'player_cookie\')' in g and 'nick.value' not in h
+assert "result=selected_game(d)['play'](self,d)" in g and 'if hasattr(self,\'player_cookie\')' in g and 'nick.value' not in h
 compile(g,'game.py','exec')
 path.write_bytes(json.dumps(dict(data,game=g,html=h),ensure_ascii=False,separators=(',',':')).encode())

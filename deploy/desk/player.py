@@ -1,7 +1,29 @@
-# Sessions live only in the game process. Keep password work outside the game lock.
-player_sessions={}
-nicknames={}
-attempts=collections.deque()
+def invite_to_game(req,d,friends,now):
+ friend=next((f for f in friends if f['id']==d.get('id') and f['accepted']),None)
+ require(friend,'请先成为好友')
+ check_seat(req,d)
+ room=rooms[d['code']]
+ require(room.get('removed',{}).get(friend['name'],0)<=now,'该好友暂时不能加入')
+ seat=room['players'][d['key']]
+ invites=seat.setdefault('invites',{})
+ for k in list(invites):
+  if invites[k]<=now:del invites[k]
+ require(invites.get(friend['id'],0)<=now+50,'刚刚已邀请，请稍后再试')
+ invites[friend['id']]=now+60
+
+def draw_presence(name,peers,now):
+ for code,r in rooms.items():
+  players=[u for u in r['players'].values() if now-u['seen']<15]
+  if not players or r.get('removed',{}).get(name,0)>now:continue
+  playing=r['phase'] not in ('wait','done')
+  count=sum(playing or now-u['seen']<=90 for u in r['players'].values())
+  for u in players+list(r.get('watchers',{}).values()):
+   f=peers.get(u.get('account'))
+   if not f or not f['accepted'] or now-u['seen']>=15 or player_sessions.get(u['owner'],('',0))[1]<=now:continue
+   f['online']=True
+   f['rooms'].append(dict(game='draw',gameName='你画我猜',code=code,title=r['title'],private=not r['public'],playing=playing,
+     invited=u.get('invites',{}).get(f['id'],0)>now,full=count>=12,watching='id' in u and 'order' not in u))
+
 def public_rooms(account):
  now=time.monotonic()
  rows=[]
@@ -14,14 +36,10 @@ def public_rooms(account):
   playing=r['phase'] not in ('wait','done')
   if not playing:players=[u for u in players if now-u['seen']<=90]
   seats=watch_seats(r,now)
-  rows.append(dict(code=code,host=host['name'],playing=playing,count=len(players),
+  rows.append(dict(code=code,title=r['title'],host=host['name'],playing=playing,count=len(players),
                    watching=sum(n is not None for n in seats),rounds=r['rounds'],
                    cycle=r['cycle'],ready=sum(u is not host and u.get('ready',False) for u in players)))
  return sorted(rows,key=lambda row:row['playing'])
-def player_token(req):
- m=re.search(r'(?:^|; *)__Host-player=([0-9a-f]{64})(?:;|$)',req.headers.get('Cookie',''))
- return m[1] if m else ''
-
 # Called under the game lock. Never give the lobby a live seat key.
 def recoverable(room,account,now):
  if not room or not account or room.get('removed',{}).get(account,0)>now:return
@@ -43,7 +61,7 @@ def resume_list(account):
   if not found:continue
   watching,_,_,u=found
   if 'ticket' not in u:u['ticket']=secrets.token_hex(16)
-  rows.append(dict(code=code,watching=watching,seat=u['seat'],phase=room['phase'],
+  rows.append(dict(code=code,title=room['title'],watching=watching,seat=u['seat'],phase=room['phase'],
                    score=u.get('score',0),ticket=u['ticket']))
  return rows
 
@@ -66,64 +84,6 @@ def recover_seat(room,d,token,account):
   peer=voice_peers.pop((d['code'],old),None)
   if peer:peer.close()
  return dict(a='poll',code=d['code'],key=key,rev=-1,offset=0,requestArt=True)
-
-def player_account(req,d):
- require(req.headers.get('Origin')=='https://blueme-game.duckdns.org','请求来源有误')
- action=d['action']
- token=player_token(req)
- digest=hashlib.sha256(token.encode()).hexdigest()
- if action=='logout':
-  if token:
-   result=enqueue(dict(op='player_logout',digest=digest))
-   require(result.get('ok'),'退出未完成，请重试')
-  with lock:player_sessions.pop(token,None)
-  req.player_cookie=''
-  return {'name':''}
- if action=='status' and token and token not in player_sessions:
-  restored=enqueue(dict(op='player_restore',digest=digest))
-  if restored.get('error'):return restored
-  if restored.get('name'):
-   with lock:
-    player_sessions[token]=(restored['name'],time.monotonic()+restored['expires']-time.time())
-    nicknames[restored['name']]=restored['nickname']
-  else:req.player_cookie=''
- if action=='lobby':
-  with lock:
-   _,account=player_identity(req)
-   return dict(public=public_rooms(account),rooms=resume_list(account))
- if action in ('stats','rename'):
-  with lock:
-   _,name=player_identity(req)
-  if action=='stats':return enqueue(dict(op='player_stats',name=name))
-  result=enqueue(dict(op='player_rename',name=name,nickname=d.get('nickname')))
-  if result.get('nickname'):
-   with lock:nicknames[name]=result['nickname']
-  return result
- now=time.monotonic()
- with lock:
-  for k,(_,expiry) in list(player_sessions.items()):
-   if expiry<=now:del player_sessions[k]
-  if action=='status':
-   name=player_sessions.get(token,('',0))[0]
-   return dict(name=name,nickname=nicknames.get(name,''),rooms=resume_list(name) if name else [])
-  require(action in ('login','register'),'无效操作')
-  name=d['name'].strip()
-  password=d['password']
-  require(isinstance(password,str) and len(password)<=128 and len(name)<=10,'请检查账号名及密码长度')
-  while attempts and attempts[0][0]<=now-60:attempts.popleft()
-  require(len(attempts)<60 and sum(n==name.lower() for _,n in attempts)<6,'尝试过于频繁，请一分钟后再试')
-  attempts.append((now,name.lower()))
- fresh=secrets.token_hex(32)
- result=enqueue(dict(op='player_'+action,name=name,password=password,nickname=d.get('nickname',name),
-                     digest=hashlib.sha256(fresh.encode()).hexdigest(),previous=digest))
- if result.get('name'):
-  with lock:
-   player_sessions.pop(token,None)
-   req.player_cookie=fresh
-   nicknames[result['name']]=result['nickname']
-   player_sessions[req.player_cookie]=(result['name'],time.monotonic()+86400)
-   result['rooms']=resume_list(result['name'])
- return result
 
 def player_game(req,d):
  if d.get('a')=='vision':return api(d)
@@ -154,10 +114,11 @@ def player_game(req,d):
  result=api(d)
  if d['a'] in ('create','join'):
   rooms[result['code']]['players'][result['key']].update(owner=token,account=account)
-  if d['a']=='create':rooms[result['code']]['public']=d.get('public',True)
+  if d['a']=='create':rooms[result['code']].update(public=d.get('public',True),title=name+'的房间')
  if result:
   room=rooms[result['code']]
   result['public']=room.get('public',False)
+  result['title']=room['title']
   result['prepared']=[u['order'] for u in room['players'].values() if u.get('ready')]
   result['watchers']=watch_seats(room,time.monotonic())
   result['bullets']=recent_bullets(room)
@@ -227,18 +188,12 @@ def watch_game(room,d,token,name,account):
  phase=room['phase']
  lines=[line for stroke in room['lines'] for line in stroke]
  offset=d.get('offset',0) if d.get('rev')==room['rev'] else 0
- return dict(watching=True,watchers=watch_seats(room,now),code=d['code'],key=key,
+ return dict(watching=True,title=room['title'],watchers=watch_seats(room,now),code=d['code'],key=key,
   phase=phase,turn=room['turn'],cycle=room['cycle'],rounds=room['rounds'],
   players=[[u['name'],u['score']] for u in room['players'].values()],
   word=room['word'] if phase=='show' else '',category=room.get('category',''),
   left=max(0,int(room['until']-now+.99)),rev=room['rev'],lines=lines[offset:],
   win=room['win'],chat=room['chat'],bullets=recent_bullets(room))
-
-def player_identity(req):
- token=player_token(req)
- name,expiry=player_sessions.get(token,('',0))
- require(expiry>time.monotonic(),'登录已失效，请重新登录')
- return token,name
 
 def check_seat(req,d):
  token,_=player_identity(req)
