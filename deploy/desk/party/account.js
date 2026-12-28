@@ -40,8 +40,29 @@ function playerPanel(onLogin,stats){
    if(r.error)throw Error(r.error)
    lobby.hidden=!r.name
    if(!r.name)return form()
-   panel.innerHTML='<div class="row" style="flex-wrap:wrap"><b></b><button id="renamePlayer">修改昵称</button><button id="myStats" style="background:#eee7ff;margin-left:auto">我的战绩</button><button id="signOut">退出登录</button></div>'
-   panel.querySelector('b').textContent='你好，'+r.nickname
+   panel.innerHTML=`<style>
+    #playerPanel .accountBar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px}
+    #playerPanel .accountBar b{width:auto;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .accountActions{display:flex;gap:10px}
+    .accountBar button{white-space:nowrap;min-height:40px}
+    @media(max-width:740px){
+     #playerPanel .accountBar{grid-template-columns:minmax(0,1fr) auto;gap:12px 8px}
+     .accountBar #signOut{grid-column:2;grid-row:1}
+     .accountActions{grid-column:1/-1;grid-row:2;gap:8px}
+     .accountActions button{flex:1 1 0;min-width:0}
+     #playerPanel .accountBar button{font-size:clamp(13px,3.7vw,15px);padding:8px 4px}
+     #playerPanel #signOut{padding-inline:10px}
+    }
+   </style><div class="accountBar"><b></b><div class="accountActions">
+    <button id="renamePlayer">修改昵称</button><button id="changePassword">修改密码</button>
+    <button id="myStats" style="background:#eee7ff">我的战绩</button>
+   </div><button id="signOut">退出登录</button></div>`
+   function showName(){
+    const label=panel.querySelector('b')
+    label.textContent='你好，'+r.nickname
+    label.title=r.nickname
+   }
+   showName()
    onLogin(r)
    $('myStats').hidden=!stats
    if(stats)$('myStats').onclick=()=>stats(r.nickname)
@@ -60,13 +81,14 @@ function playerPanel(onLogin,stats){
       const data=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'account',action:'rename',nickname:input.value.trim()})})).json()
       if(data.error)throw Error(data.error)
       r.nickname=data.nickname
-      panel.querySelector('b').textContent='你好，'+r.nickname
+      showName()
       modal.close()
      }catch(err){f.querySelector('[role=alert]').textContent=err.message}
      finally{f.inert=false}
     }
     document.body.appendChild(modal);modal.showModal();input.select()
    }
+   $('changePassword').onclick=()=>passwordDialog(r.name)
    $('signOut').onclick=()=>request('logout')
   }catch(e){
    if(action==='status')form()
@@ -74,4 +96,49 @@ function playerPanel(onLogin,stats){
   }finally{panel.inert=false}
  }
  request('status')
+}
+function passwordDialog(name){
+ const modal=document.createElement('dialog')
+ modal.setAttribute('aria-labelledby','passwordTitle')
+ modal.innerHTML=`<form style="text-align:left">
+  <h2 id="passwordTitle">修改密码</h2>
+  <input name="username" autocomplete="username" readonly hidden>
+  <p>修改成功后，当前浏览器保持登录，其他设备需重新登录。</p>
+  <label>当前密码<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label>
+  <label>新密码<input type="password" name="newPassword" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="8–128 个字符"></label>
+  <label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" required maxlength="128" placeholder="再次输入新密码"></label>
+  <p role="alert" style="color:#b12b27"></p>
+  <div class="row"><button type="button">取消</button><button type="submit" style="background:#ffcf36">保存密码</button></div>
+ </form>`
+ const form=modal.querySelector('form'),error=form.querySelector('[role=alert]')
+ const {username,password,newPassword,confirmPassword}=form.elements
+ username.value=name
+ form.querySelector('button').onclick=()=>modal.close()
+ form.oninput=()=>error.textContent=''
+ modal.oncancel=e=>{if(form.inert)e.preventDefault()}
+ modal.onclose=()=>{form.reset();modal.remove()}
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(form.inert)return
+  if(newPassword.value!==confirmPassword.value){
+   error.textContent='两次输入的新密码不一致'
+   return confirmPassword.focus()
+  }
+  if(newPassword.value===password.value||!newPassword.value.trim()){
+   error.textContent='新密码不能全为空格，也不能与当前密码相同'
+   return newPassword.focus()
+  }
+  form.inert=true
+  error.textContent='正在保存…'
+  try{
+   const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({a:'account',action:'password',password:password.value,newPassword:newPassword.value,
+      confirmPassword:confirmPassword.value}),signal:AbortSignal.timeout(12000)})).json()
+   if(!r.ok){error.textContent=r.error||'修改失败，请重试';return}
+   modal.close()
+   $('msg').textContent='密码已修改，其他设备需重新登录。'
+  }catch{error.textContent='未收到修改结果，请刷新页面确认登录状态。'}
+  finally{form.inert=false}
+ }
+ document.body.append(modal);modal.showModal();password.focus()
 }

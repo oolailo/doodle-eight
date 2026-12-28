@@ -285,6 +285,8 @@ def test_player():
    def desk(op,**kw):return game['manage'](admin,dict(op=op,**kw))
    assert desk('list',tab='players')=={'login':True}
    assert desk('account_state',name='Alice',disabled=True)=={'login':True}
+   reset=dict(name='ResetMe',newPassword='admin chosen password',confirmPassword='admin chosen password')
+   assert desk('account_password',**reset)=={'login':True}
    db.execute('insert into devices values(?,null,0,4102444800)',(hashlib.sha256(b'a'*64).hexdigest(),))
    users=desk('list',tab='players',q='ali')
    assert desk('list',tab='players',q='蓝鲸')['rows'][0]['name']=='Bob'
@@ -349,6 +351,46 @@ def test_player():
    assert not account(other,dict(action='status'))['rooms']
    playing['players'][recovered['key']]['seen']-=91
    assert not account(second,dict(action='status'))['rooms']
+   # Two sessions for Observer. A client-supplied account name must be ignored.
+   change=dict(action='password',name='Alice',password='example password',
+               newPassword='new example password',confirmPassword='new example password')
+   rejected(account,browser(),change)
+   rejected(account,watch2,dict(change,confirmPassword='different'))
+   rejected(account,watch2,dict(change,newPassword='short',confirmPassword='short'))
+   rejected(account,watch2,dict(change,password='wrong password'))
+   assert account(watch1,dict(action='status'))['name']=='Observer'
+   original=browser()
+   original.headers.update(watch2.headers)
+   own=play(watch2,dict(a='create',public=False))
+   assert account(watch2,change)=={'ok':True}
+   watch2.headers['Cookie']='__Host-player='+watch2.player_cookie
+   assert watch2.headers['Cookie']!=original.headers['Cookie']
+   assert play(watch2,dict(a='poll',code=own['code'],key=own['key']))['host']
+   assert not account(watch1,dict(action='status'))['name']
+   assert not account(original,dict(action='status'))['name']
+   assert account(a,dict(action='status'))['name']=='Alice'
+   game['player_sessions'].clear()
+   assert account(watch2,dict(action='status'))['name']=='Observer'
+   assert not account(watch1,dict(action='status'))['name']
+   rejected(login,browser(),'login','Observer')
+   assert login(browser(),'login','Observer',password=change['newPassword'])['name']=='Observer'
+   left,right=browser(),browser()
+   login(left,'register','ResetMe')
+   login(right,'login','ResetMe')
+   rejected(account,left,dict(action='account_password',**reset))
+   rejected(desk,'account_password',**dict(reset,confirmPassword='wrong confirmation'))
+   rejected(desk,'account_password',**dict(reset,newPassword='short',confirmPassword='short'))
+   assert account(left,dict(action='status'))['name']=='ResetMe'
+   assert desk('account_password',**reset)=={'ok':True,'name':'ResetMe'}
+   for client in (left,right):
+    assert not account(client,dict(action='status'))['name']
+   assert account(watch2,dict(action='status'))['name']=='Observer'
+   rejected(login,browser(),'login','ResetMe')
+   assert login(left,'login','ResetMe',reset['newPassword'])['name']=='ResetMe'
+   assert db.execute("select word from log where action='重置玩家密码'").fetchone()[0]=='ResetMe'
+   desk('account_state',name='ResetMe',disabled=True)
+   desk('account_password',**reset)
+   rejected(login,browser(),'login','ResetMe',reset['newPassword'])
    print('PASS')
   finally:db.close()
 

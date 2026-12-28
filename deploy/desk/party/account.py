@@ -3,6 +3,14 @@ player_sessions={}
 nicknames={}
 attempts=collections.deque()
 last_lobby={}
+password_changes={}
+
+def revoke_sessions(name):
+ password_changes[name]=time.monotonic()
+ for key,(user,_) in list(player_sessions.items()):
+  if user==name:
+   del player_sessions[key]
+   last_lobby.pop(key,None)
 
 def selected_game(d):
  game=game_modules.get(d.get('game','draw'))
@@ -63,10 +71,12 @@ def player_account(req,d):
   req.player_cookie=''
   return {'name':''}
  if action=='status' and token and token not in player_sessions:
+  before=time.monotonic()
   restored=enqueue(dict(op='player_restore',digest=digest))
   if restored.get('error'):return restored
   if restored.get('name'):
    with lock:
+    require(password_changes.get(restored['name'],0)<=before,'登录已失效，请重新登录')
     player_sessions[token]=(restored['name'],time.monotonic()+restored['expires']-time.time())
     nicknames[restored['name']]=restored['nickname']
   else:req.player_cookie=''
@@ -92,18 +102,38 @@ def player_account(req,d):
   if action=='status':
    name=player_sessions.get(token,('',0))[0]
    return dict(name=name,nickname=nicknames.get(name,''),rooms=account_rooms(name) if name else [])
-  require(action in ('login','register'),'无效操作')
-  name=d['name'].strip()
+  require(action in ('login','register','password'),'无效操作')
+  if action=='password':
+   _,name=player_identity(req)
+   new=d.get('newPassword')
+   require(isinstance(new,str) and 8<=len(new)<=128 and new.strip(),'新密码需为 8–128 个字符')
+   require(new==d.get('confirmPassword'),'两次输入的新密码不一致')
+  else:name=d['name'].strip()
   password=d['password']
   require(isinstance(password,str) and len(password)<=128 and len(name)<=10,'请检查账号名及密码长度')
   while attempts and attempts[0][0]<=now-60:attempts.popleft()
   require(len(attempts)<60 and sum(n==name.lower() for _,n in attempts)<6,'尝试过于频繁，请一分钟后再试')
   attempts.append((now,name.lower()))
  fresh=secrets.token_hex(32)
+ if action=='password':
+  result=enqueue(dict(op='player_password',name=name,password=password,newPassword=new,
+                      previous=digest,digest=hashlib.sha256(fresh.encode()).hexdigest()))
+  if result.get('ok'):
+   with lock:
+    require(password_changes.get(name,0)<=now,'登录已失效，请重新登录')
+    revoke_sessions(name)
+    for room in rooms.values():
+     for group in ('players','watchers'):
+      for seat in room.get(group,{}).values():
+       if seat.get('owner')==token:seat['owner']=fresh
+    player_sessions[fresh]=(name,time.monotonic()+86400)
+    req.player_cookie=fresh
+  return result
  result=enqueue(dict(op='player_'+action,name=name,password=password,nickname=d.get('nickname',name),
                      digest=hashlib.sha256(fresh.encode()).hexdigest(),previous=digest))
  if result.get('name'):
   with lock:
+   require(password_changes.get(result['name'],0)<=now,'密码已更改，请重新登录')
    player_sessions.pop(token,None)
    req.player_cookie=fresh
    nicknames[result['name']]=result['nickname']

@@ -51,11 +51,10 @@ def manage(req,d):
  secret=cookie.get('__Host-desk')
  require(secret and re.fullmatch('[a-f0-9]{64}',secret.value),'请刷新页面')
  require(req.headers.get('Origin')=='https://blueme-game.duckdns.org','请求来源有误')
- require(d.get('op') in ('status','pair','logout','list','submit','review','resolve','pause','export','account_state','vote_state'),'无效操作')
+ require(d.get('op') in ('status','pair','logout','list','submit','review','resolve','pause','export','account_state','account_password','vote_state'),'无效操作')
  d['device']=hashlib.sha256(secret.value.encode()).hexdigest()
  result=enqueue(d)
- if d['op']=='account_state' and d.get('disabled') and result.get('ok'):
+ if result.get('ok') and (d['op']=='account_password' or (d['op']=='account_state' and d.get('disabled'))):
   with lock:
-   for token,(name,_) in list(player_sessions.items()):
-    if name==result['name']:player_sessions.pop(token,None)
+   revoke_sessions(result['name'])
  return result

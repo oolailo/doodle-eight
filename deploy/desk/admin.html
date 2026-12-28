@@ -94,7 +94,7 @@ async function load(){
   $('info').textContent='战绩仅统计已结算的对局，观战不计入。答对和被猜对题数从 V38 起统计，同一幅画只计一次被猜对。停用账号会撤销登录，保留历史战绩。'
   const stats=x=>[['games','对局'],['rounds','轮次'],['score','得分'],['likes','获赞'],['hits','答对题目数'],['draw_hits','被猜对题目数']].map(([k,label])=>'<span style="display:inline-block;margin-right:12px;white-space:nowrap"><small>'+label+'</small> <b>'+x[k].toLocaleString()+'</b></span>').join('')
   $('rows').innerHTML=table(['昵称 / 账号名','注册与最近登录','累计战绩','账号状态与操作'],list.map((x,i)=>
-   '<tr><td><b>'+esc(x.nickname)+'</b><br><small>账号：'+esc(x.name)+'</small></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
+   '<tr><td><b>'+esc(x.nickname)+'</b><br><small>账号：'+esc(x.name)+'</small></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_password','重置密码')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
  }else if(tab==='feedback'){
   $('info').textContent='每条匿名评价单独处理。点击题目查看累计评价与真人猜中率。'
   $('rows').innerHTML=table(['题目','评价内容','提交时间','处理状态与操作'],list.map((x,i)=>
@@ -116,6 +116,7 @@ function dialog(title,body,btn,fn){
  $('content').innerHTML='<h2>'+esc(title)+'</h2>'+body;$('err').textContent='';$('commit').textContent=btn;job=fn;$('modal').showModal()
 }
 $('cancel').onclick=()=>$('modal').close()
+$('modal').onclose=()=>{$('content').querySelectorAll('input[type=password]').forEach(el=>el.value='')}
 $('editor').onsubmit=async e=>{
  e.preventDefault();$('commit').disabled=true
  try{await job(Object.fromEntries(new FormData(e.target)));$('modal').close();note('已保存');await load()}catch(e){$('err').textContent=e.message}finally{$('commit').disabled=false}
@@ -128,6 +129,14 @@ $('rows').onclick=e=>{
  let {a,i}=e.target.dataset;if(!a)return
  let x=list[i]
  if(a==='word'){return switchTab('words',x.w)}
+ if(a==='account_password')return dialog('重置密码 · '+x.nickname+'（账号：'+x.name+'）',
+  '<p>无需原密码。保存后该玩家的所有设备都需要重新登录。'+(x.disabled?'该账号将保持停用。':'')+'</p>'+
+  '<label>新密码<input type="password" name="newPassword" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="8–128 个字符"></label>'+
+  '<label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="再次输入新密码"></label>',
+  '确认重置',data=>{
+   if(data.newPassword!==data.confirmPassword)throw Error('两次输入的新密码不一致')
+   return api(a,{...data,name:x.name})
+  })
  if(a==='account_state')return dialog(e.target.textContent+' · '+x.nickname+'（账号：'+x.name+'）',x.disabled?'<p>恢复后玩家可使用原密码登录。</p>':'<p>该账号将退出游戏，并禁止再次登录，直到管理员恢复。</p>','确认',()=>api(a,{name:x.name,disabled:!x.disabled}))
  if(a==='vote_state')return dialog(e.target.textContent+' · '+x.w,'<p>'+esc(x.tag)+' · 仅更新本条反馈，保留累计评价。</p>','确认',()=>api(a,{pic:x.pic,seat:x.seat,w:x.w,closed:!x.closed}))
  if(a==='edit')return edit(x)

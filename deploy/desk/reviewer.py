@@ -70,6 +70,26 @@ def check_nickname(value,owner=None):
  require(not existing or existing['name']==owner,'昵称已被使用，请换一个')
  return nickname
 
+def password_verifier(password,salt):
+ return hashlib.scrypt(password.encode(),salt=salt,n=32768,r=8,p=3,maxmem=64*1024*1024)
+
+def replace_password(name,new):
+ salt=secrets.token_bytes(16)
+ run('update players set salt=?,verifier=? where name=?',salt,password_verifier(new,salt),name)
+ run('delete from authdb.sessions where name=?',name)
+
+def change_password(d,now):
+ row=one("""select p.* from players p join authdb.sessions s on s.name=p.name
+            where s.digest=? and s.expires>? and p.name=? and p.disabled=0""",d['previous'],now,d['name'])
+ require(row,'登录已失效，请重新登录')
+ old,new=d['password'],d['newPassword']
+ require(8<=len(new)<=128 and new.strip(),'新密码需为 8–128 个字符')
+ require(secrets.compare_digest(row['verifier'],password_verifier(old,row['salt'])),'当前密码错误')
+ require(old!=new,'新密码不能与当前密码相同')
+ replace_password(row['name'],new)
+ run('insert into authdb.sessions values(?,?,?)',d['digest'],row['name'],now+86400)
+ return {'ok':True}
+
 def player_login(d):
  name=d['name']
  password=d['password']
@@ -77,7 +97,7 @@ def player_login(d):
  require(8<=len(password)<=128 and password.strip(),'密码需为 8–128 个字符')
  row=one('select * from players where name=?',name)
  salt=row['salt'] if row else secrets.token_bytes(16)
- verifier=hashlib.scrypt(password.encode(),salt=salt,n=32768,r=8,p=3,maxmem=64*1024*1024)
+ verifier=password_verifier(password,salt)
  if d['op']=='player_register':
   require(not row,'账号名已被注册')
   now=int(time.time())
@@ -134,6 +154,7 @@ def request(d):
   return {'ok':True}
  if op=='player_stats':
   return player_stats(d['name'])
+ if op=='player_password':return change_password(d,now)
  if op in ('player_register','player_login'):
   result=player_login(d)
   run('delete from authdb.sessions where expires<=? or digest=?',now,d['previous'])
@@ -171,6 +192,15 @@ def request(d):
  if op=='logout':
   run('delete from devices where device=?',dev)
   return {'login':True}
+ if op=='account_password':
+  row=one('select name from players where name=?',d.get('name'))
+  require(row,'账号不存在，请刷新')
+  new=d.get('newPassword')
+  require(isinstance(new,str) and 8<=len(new)<=128 and new.strip(),'新密码需为 8–128 个字符，不能全为空格')
+  require(new==d.get('confirmPassword'),'两次输入的新密码不一致')
+  replace_password(row['name'],new)
+  log('重置玩家密码',row['name'],dev)
+  return {'ok':True,'name':row['name']}
  if op=='account_state':
   row=one('select name,disabled from players where name=?',d['name'])
   require(row and type(d['disabled']) is bool and row['disabled']!=d['disabled'],'账号状态已变化，请刷新')
@@ -262,7 +292,7 @@ def worker():
      with db:
       saved=one('select result from receipts where id=?',ref)
       result=json.loads(saved[0]) if saved else request(d)
-      if not saved and (d['op'] in ('pause','submit','review','resolve','account_state','vote_state') or
+      if not saved and (d['op'] in ('pause','submit','review','resolve','account_state','account_password','vote_state','player_password') or
                         d['op']=='player_friends' and d['cmd'] in ('add','accept','remove')):
        run('insert into receipts values(?,?,?)',ref,int(time.time()),json.dumps(result))
       results[ref]=result
