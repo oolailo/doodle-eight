@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>画图接龙 · 派对游戏</title>
+<style>
+/* THEME */
+/* STYLE */
+</style>
+<main>
+ <header class="row"><a href="/">‹ 派对游戏</a><b>画图接龙</b><button onclick="$('help').showModal()">玩法说明</button></header>
+ <div id="msg" role="alert"></div>
+ <div id="playerPanel">正在检查登录状态…</div>
+ <section id="playerLobby" hidden>
+  <div class="hero">
+   <div><h2>画图接龙</h2><p>每人一题，同时开画。看看最后传成了什么！</p></div>
+   <div class="steps"><b>✎ 画图</b> ↝ <b>？猜词</b> ↝ <b>✎ 再画</b></div>
+  </div>
+  <div class="box">
+   <div class="row"><select id="type" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select>
+    <button class="gold" onclick="act('create',{public:$('type').value==='public'})">＋ 创建房间</button>
+    <button id="friendButton" onclick="showFriends()">好友清单</button></div>
+   <details id="byCode"><summary>房号加入</summary><form class="row" id="joinForm"><input required id="number" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="六位房号"><button>加入</button></form></details>
+  </div>
+  <div id="resume"></div>
+  <div class="row"><h2 id="listLabel">公共房</h2><button onclick="refresh()">刷新</button></div>
+  <div id="list"></div>
+ </section>
+ <section id="play" hidden></section>
+</main>
+<dialog id="help"><h2>玩法说明</h2>
+ <p>3–8 人，每人抽一个不同的题目，全员同时开始。画图 90 秒，猜词 30 秒。全部交卷或倒计时结束后，作品按座次传给下一位。</p>
+ <p>猜词只能看上一幅画，作画只能看上一条词。奇数人数时多传一棒，以猜词结束。超时未提交会留空。</p>
+ <p>全员完成后，逐题回放。每次猜词与该画作者拿到的词对照，由全员投票，多数票决定对错，平票记为有争议。最后每人可选一幅他人画作，最高票并列获奖。</p>
+ <button onclick="$('help').close()">知道了</button></dialog>
+<script>
+/* SHARED */
+/* RELAY */
+</script>
+</html>

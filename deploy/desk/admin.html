@@ -19,9 +19,9 @@ nav{overflow-x:auto;white-space:nowrap}nav button{flex:none}
 <ellipse cx="96" cy="107" rx="76" ry="7" fill="#efeafd" stroke="none"/><g transform="rotate(-11 88 65)"><rect x="35" y="17" width="87" height="83" rx="13" fill="#b598ff"/><rect x="41" y="11" width="87" height="83" rx="13" fill="#ffdf76"/><rect x="52" y="21" width="65" height="62" rx="7" fill="white"/><rect x="68" y="6" width="33" height="17" rx="7" fill="#9ae6d1"/><path d="M62 42l4 4 7-9m-11 24 4 4 7-9" stroke="#18a885"/><path d="M81 42h23M81 62h16"/></g>
 <rect x="106" y="57" width="56" height="46" rx="10" fill="#9172ed"/><path d="M117 57V46a17 17 0 0 1 34 0v11h-9V46a8 8 0 0 0-16 0v11Z" fill="#d9d1ff"/><circle cx="134" cy="77" r="6" fill="white"/><path d="M134 83v7M22 34V22m-6 6h12m138 5 8-10m-4 20 11-2" /></svg>
 <h2>管理员登录</h2><div id="intro">正在验证设备…</div></section>
-<section id="dashboard" hidden><div class="flex"><h1>运营概览</h1><i></i><button id="refresh">刷新</button><button class="pri" id="add">＋ 提交新题</button></div>
+<section id="dashboard" hidden><div class="flex" style="flex-wrap:wrap"><select id="scope" aria-label="管理范围" style="font-size:18px;font-weight:700"><option value="shared">公共管理</option><option value="draw">你画我猜</option><option value="relay">画图接龙</option></select><i></i><button id="refresh">刷新</button><button class="pri" id="add">＋ 提交新题</button><button class="pri" id="newCat" hidden>＋ 新建分类</button></div>
 <div id="stats"></div>
-<section class="card"><nav><button data-tab="words">全部题目</button><button data-tab="queue">审核队列</button><button data-tab="feedback">玩家反馈</button><button data-tab="players">用户账号</button></nav>
+<section class="card"><nav id="tabs"></nav>
 <form id="tools" class="tools"><input id="q" placeholder="搜索题目" aria-label="搜索题目"><select id="c" aria-label="大类"></select><select id="t" aria-label="难度"></select><select id="status" aria-label="状态"></select><select id="tag" aria-label="反馈类型"></select><button class="pri">筛选</button><button id="resetFilters" type="button">重置</button></form>
 <div id="info" class="muted"></div><div id="rows"></div><div class="foot"><span id="count"></span><i></i><button id="prev">上一页</button><button id="next">下一页</button></div></section>
 <p id="publishHint"><small>停用与恢复影响后续抽题，已抽出的题目不变。新题和修订需通过审核，再单独发布。</small></p><button id="export">导出已通过的变更</button></section></main>
@@ -57,20 +57,32 @@ async function login(op='status'){
  }
 }
 $('logout').onclick=async()=>{await api('logout');location.reload()}
-function switchTab(k,query=''){
- if(!['words','feedback','players','queue'].includes(k))k='words'
+const sections={
+ shared:{words:'全部题目',categories:'分类管理',queue:'审核队列',players:'用户账号'},
+ draw:{draw_stats:'玩家战绩',draw_matches:'对局明细',draw_categories:'分类管理',feedback:'玩家反馈'},
+ relay:{relay_stats:'玩家战绩',relay_matches:'对局明细',relay_categories:'分类管理'}
+}
+const gameNames={draw:'你画我猜',relay:'画图接龙'}
+function switchTab(k,query='',category=''){
+ const scope=Object.keys(sections).find(s=>Object.hasOwn(sections[s],k))||'shared'
+ if(!Object.hasOwn(sections[scope],k))k='words'
+ $('scope').value=scope
+ $('tabs').innerHTML=Object.entries(sections[scope]).map(([key,label])=>'<button data-tab="'+key+'">'+label+'</button>').join('')
  history.replaceState(null,'','#'+k)
  tab=k;page=0;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab))
  filter('status','全部状态',tab==='queue'?['待审','存疑','通过','驳回']:tab==='feedback'?['未处理','已处理']:['启用','停用'])
- const users=tab==='players'
- for(const k of ['c','t'])$(k).hidden=users
- for(const k of ['publishHint','export','add'])$(k).hidden=users||tab==='feedback'
- $('q').placeholder=users?'搜索账号名或昵称':'搜索题目'
+ const users=tab==='players',categories=tab.endsWith('categories'),records=tab.endsWith('_stats')||tab.endsWith('_matches')
+ for(const k of ['c','t'])$(k).hidden=users||categories||records
+ $('status').hidden=records||categories
+ $('newCat').hidden=tab!=='categories'
+ for(const k of ['publishHint','export','add'])$(k).hidden=!['words','queue'].includes(tab)
+ $('q').placeholder=records?'账号、昵称或对局编号':categories?'搜索分类':users?'搜索账号名或昵称':'搜索题目'
  $('q').setAttribute('aria-label',$('q').placeholder)
  $('rows').textContent='加载中…'
- $('tag').hidden=tab!=='feedback';$('tools').reset();$('q').value=query;load()
+ $('tag').hidden=tab!=='feedback';$('tools').reset();$('q').value=query;$('c').value=category;load()
 }
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab))
+$('tabs').onclick=e=>{if(e.target.dataset.tab)switchTab(e.target.dataset.tab)}
+$('scope').onchange=()=>switchTab(Object.keys(sections[$('scope').value])[0])
 $('resetFilters').onclick=()=>switchTab(tab)
 $('tools').onsubmit=e=>{e.preventDefault();page=0;load()}
 $('tools').onchange=e=>{if(e.target.tagName==='SELECT'){page=0;load()}}
@@ -82,19 +94,43 @@ async function load(){
  const id=++seq
  try{
  let args=Object.fromEntries(['q','c','t','status','tag'].map(k=>[k,$(k).value]))
- let r=await api('list',{...args,page,tab,open:args.status==='未处理'})
+ const scope=$('scope').value,categoryView=tab.endsWith('categories')
+ let r=await api(categoryView?'categories':'list',{...args,page,tab,open:args.status==='未处理'})
  if(id!==seq)return
+ const cards=entries=>entries.map(([k,n])=>'<div>'+k+'<b>'+n.toLocaleString()+'</b></div>').join('')
+ if(categoryView){
+  cats=r.cats;filter('c','全部分类',cats)
+  const all=r.rows,filtered=all.filter(x=>x.c.toLowerCase().includes(args.q.trim().toLowerCase()))
+  r.total=filtered.length;r.rows=filtered.slice(page*20,page*20+20)
+  const enabled=all.filter(x=>x.active&&!x.disabled.includes(scope))
+  $('stats').innerHTML=cards([['题库分类',all.length],['可用分类',enabled.length],['可用题目',enabled.reduce((s,x)=>s+x.active,0)],['未发布分类',all.filter(x=>!x.active).length]])
+ }
  if(!r.rows.length&&page){page=0;return load()}
  list=r.rows
- $('stats').innerHTML=['已启用题目','待审与存疑','未处理评价','已记录回合','注册用户'].map((k,i)=>'<div>'+k+'<b>'+(r.summary[i===4?5:i]??0).toLocaleString()+'</b></div>').join('')
+ if(!categoryView&&scope==='shared')$('stats').innerHTML=cards([['已启用题目',r.summary[0]],['待审与存疑',r.summary[1]],['已停用题目',r.summary[4]],['注册用户',r.summary[5]]])
+ if(tab==='feedback')$('stats').innerHTML=cards([['未处理评价',r.summary[2]],['已记录回合',r.summary[3]]])
  const stamp=t=>t?new Date(t*1000).toLocaleString('zh-CN',{hour12:false}):'时间未记录'
  const table=(headers,rows)=>rows.length?'<table><thead><tr>'+headers.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<div class="empty">没有符合条件的记录</div>'
  const action=(i,a,label)=>'<button data-i="'+i+'" data-a="'+a+'">'+label+'</button>'
- if(tab==='players'){
-  $('info').textContent='战绩仅统计已结算的对局，观战不计入。答对和被猜对题数从 V38 起统计，同一幅画只计一次被猜对。停用账号会撤销登录，保留历史战绩。'
-  const stats=x=>[['games','对局'],['rounds','轮次'],['score','得分'],['likes','获赞'],['hits','答对题目数'],['draw_hits','被猜对题目数']].map(([k,label])=>'<span style="display:inline-block;margin-right:12px;white-space:nowrap"><small>'+label+'</small> <b>'+x[k].toLocaleString()+'</b></span>').join('')
+ if(categoryView){
+  const games=scope==='shared'?['draw','relay']:[scope]
+  $('info').textContent='点击分类查看题目。分类开关只影响对应游戏后续抽题，单题停用影响两款游戏。新分类的题目需审核并发布。'
+  $('rows').innerHTML=table(['分类','可用 / 停用','简单 / 普通 / 困难','待审与存疑',...games.map(g=>gameNames[g])],list.map((x,i)=>
+   '<tr><td>'+action(i,'catWords',esc(x.c))+'</td><td>'+x.active+' / '+x.paused+'</td><td>'+x.levels.join(' / ')+'</td><td>'+action(i,'catQueue',x.pending+' 题')+'</td>'+
+   games.map(g=>'<td>'+(!x.active?'待发布':pill(x.disabled.includes(g)?'已停用':'启用中',x.disabled.includes(g)?'warn':'ok')+action(i,'toggle_'+g,x.disabled.includes(g)?'启用':'停用'))+'</td>').join('')+'</tr>'))
+ }else if(tab.endsWith('_stats')||tab.endsWith('_matches')){
+  const relay=scope==='relay',detail=tab.endsWith('_matches')
+  const fields=relay?{art:'画作',guesses:'猜词',correct:'获判正确',yes_votes:'对票',no_votes:'错票',art_votes:'画作得票',best:'最佳画作'}:{rounds:'轮次',score:'得分',likes:'获赞',hits:'答对',draw_hits:'被猜对'}
+  const v=r.summary
+  $('stats').innerHTML=cards([['已结算对局',v[0]],['参与玩家',v[1]],...(relay?[['画作',v[2]],['猜词',v[3]],['最佳画作',v[8]]]:[['总得分',v[3]],['获赞',v[4]],['答对',v[5]]])])
+  $('info').textContent=gameNames[scope]+' · 仅统计已结算对局。'+(detail?'每位玩家每局一行，点击编号查看同局玩家。':'点击昵称查看个人对局明细。')
+  $('rows').innerHTML=table([detail?'对局编号':'对局数','玩家',...Object.values(fields)],list.map((x,i)=>
+   '<tr><td>'+(detail?action(i,'sameMatch',esc(x.match_id.slice(0,10)))+(x.ts?'<br><small>'+stamp(x.ts)+'</small>':''):x.games)+'</td><td>'+action(i,'history',esc(x.nickname||x.name))+'<br><small>'+esc(x.name)+'</small></td>'+Object.keys(fields).map(k=>'<td>'+x[k]+'</td>').join('')+'</tr>'))
+ }else if(tab==='players'){
+  $('info').textContent='账号由所有游戏共用。切换到对应游戏可查看战绩和单局明细。停用账号将撤销所有登录。'
+  const stats=i=>action(i,'drawHistory','你画我猜')+action(i,'relayHistory','画图接龙')
   $('rows').innerHTML=table(['昵称 / 账号名','注册与最近登录','累计战绩','账号状态与操作'],list.map((x,i)=>
-   '<tr><td><b>'+esc(x.nickname)+'</b><br><small>账号：'+esc(x.name)+'</small></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(x)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_password','重置密码')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
+   '<tr><td><b>'+esc(x.nickname)+'</b><br><small>账号：'+esc(x.name)+'</small></td><td><small>注册 · '+stamp(x.created)+'<br>登录 · '+stamp(x.last_login)+'</small></td><td>'+stats(i)+'</td><td>'+pill(x.disabled?'已停用':'正常',x.disabled?'warn':'ok')+action(i,'account_password','重置密码')+action(i,'account_state',x.disabled?'恢复账号':'停用账号')+'</td></tr>'))
  }else if(tab==='feedback'){
   $('info').textContent='每条匿名评价单独处理。点击题目查看累计评价与真人猜中率。'
   $('rows').innerHTML=table(['题目','评价内容','提交时间','处理状态与操作'],list.map((x,i)=>
@@ -125,9 +161,17 @@ function edit(x={}){
  dialog(x.w?'修订题目':'提交新题','<label>题目<input name="w" maxlength="32" required value="'+esc(x.w)+'"></label><label>大类<select name="c">'+opts(cats,x.c)+'</select></label><label>二级提示<input required maxlength="16" name="h" value="'+esc(x.h)+'" placeholder="不要在提示中包含答案"></label><label>难度<select name="t">'+opts(levels,x.t||'普通')+'</select></label><label>来源或修改理由<textarea name="note" required maxlength="120"></textarea></label>','提交审核',data=>api('submit',{...data,src:x.w||''}))
 }
 $('add').onclick=()=>edit()
+$('newCat').onclick=()=>dialog('新建题库分类','<label>分类名称<input name="c" required minlength="2" maxlength="16"></label><p>新建后可在提交新题时选择该分类。</p>','创建',data=>api('category_add',data))
 $('rows').onclick=e=>{
  let {a,i}=e.target.dataset;if(!a)return
  let x=list[i]
+ if(a==='catWords'||a==='catQueue')return switchTab(a==='catWords'?'words':'queue','',x.c)
+ if(a==='history'||a==='sameMatch')return switchTab($('scope').value+'_matches',a==='history'?x.name:x.match_id)
+ if(a==='drawHistory'||a==='relayHistory')return switchTab(a==='drawHistory'?'draw_stats':'relay_stats',x.name)
+ if(a.startsWith('toggle_')){
+  const game=a.slice(7),enabled=x.disabled.includes(game)
+  return dialog((enabled?'启用':'停用')+'分类 · '+x.c,'<p>仅影响「'+gameNames[game]+'」接下来的抽题。</p>','确认',()=>api('category_state',{game,c:x.c,enabled}))
+ }
  if(a==='word'){return switchTab('words',x.w)}
  if(a==='account_password')return dialog('重置密码 · '+x.nickname+'（账号：'+x.name+'）',
   '<p>无需原密码。保存后该玩家的所有设备都需要重新登录。'+(x.disabled?'该账号将保持停用。':'')+'</p>'+

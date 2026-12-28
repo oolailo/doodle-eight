@@ -1,0 +1,23 @@
+*{box-sizing:border-box}
+body{margin:0;background:#fff9e9 radial-gradient(#ded4ba 1px,transparent 1px) 0 0/20px 20px;color:#252337;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,920px);margin:clamp(18px,5vh,60px) auto;padding:0 5px}
+h1{text-align:center;letter-spacing:.1em;font-size:clamp(38px,8vw,64px);line-height:1.15;margin:0 0 28px;font-weight:1000}
+h1 span{display:inline-block;transform:rotate(-5deg);color:#ffd343;-webkit-text-stroke:1.6px #252337;text-shadow:2px 4px #252337}
+h1 span:nth-child(even){transform:rotate(5deg);color:#ff9078}
+h1 span:nth-child(3){color:#84dcff}h1 span:last-child{color:#bba0ff}
+h2{font-size:23px;margin:0}
+p,small{color:#645e70;font-size:14px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+button,input,dialog,#playerPanel,.game{border:2px solid #252337;border-radius:14px;color:inherit;font:inherit;background:white}
+input{padding:10px;display:block;width:100%;margin-top:5px}
+button,.go{padding:8px 13px;cursor:pointer;font-weight:750;box-shadow:1px 3px #252337}
+button:active,.game:active{transform:translateY(2px);box-shadow:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #9066ed;outline-offset:3px}
+dialog{width:min(94vw,440px);padding:20px}dialog::backdrop{background:#25233788}
+#playerPanel,.game{border-width:3px;border-radius:22px;box-shadow:4px 5px #252337}
+#playerPanel{max-width:448px;margin:auto;padding:22px}
+#playerPanel:has(+ #playerLobby:not([hidden])){max-width:none;padding:14px 18px}
+#playerPanel b{margin-right:auto}
+.primary{width:100%;margin-top:20px;background:#ffcf36}
+#msg{text-align:center;color:#a52c37;margin:12px auto}
+#friendButton{background:#e7dcff}

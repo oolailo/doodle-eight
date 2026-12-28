@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs')
 const js=fs.readFileSync(0,'utf8').split('<script>')[1].split('</script>')[0]
 const nodes={pencil:{content:{cloneNode:()=>node()}}},calls=[],timers=[],storage=new Map()
+nodes.relayArt={content:{cloneNode:()=>node()}}
 function node(){
  const fields={}
  return {isConnected:true,children:[],append(el){this.children.push(el)},
@@ -38,6 +39,7 @@ setImmediate(async()=>{
  nodes.closeAccount.onclick()
  assert.equal(settings.open,false)
  assert.equal(nodes.games.children[0].href,'/?game=draw')
+ assert.equal(nodes.games.children[1].href,'/?game=relay')
  assert.match(nodes.friendButton.textContent,/2 条消息/)
  assert.deepEqual(timers.map(x=>x.ms),[12000])
  document.hidden=true
@@ -49,7 +51,7 @@ setImmediate(async()=>{
  const sent=[]
  const lobby={$:document.getElementById,session:null,busy:false,sessionStorage:{getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)},
   send:(action,data)=>sent.push([action,data.code])}
- vm.runInNewContext(fs.readFileSync(__dirname+'/lobby.js','utf8'),lobby)
+ vm.runInNewContext(fs.readFileSync(__dirname+'/games/draw/lobby.js','utf8'),lobby)
  lobby.openLobby=()=>{}
  lobby.drawLobby({rooms:[]})
  assert.equal(nodes.joinCode.open,false)

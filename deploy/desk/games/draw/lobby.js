@@ -29,6 +29,10 @@ function lobbyMarkup(){
 }
 function friendContext(){
  return {session,watching:state?.watching,enterRoom(action,room){
+  if(!session&&room.game==='relay'){
+   sessionStorage.setItem('party.follow',JSON.stringify({game:room.game,code:room.code,action,time:Date.now()}))
+   return location.assign('/?game=relay')
+  }
   if(!busy&&!session&&room.game==='draw')send(action,{code:room.code})
  }}
 }
@@ -42,7 +46,7 @@ function drawLobby(profile){
  try{follow=JSON.parse(raw)}catch{return}
  if(follow?.game!=='draw'||!['join','watch'].includes(follow.action)||
     !/^\d{6}$/.test(follow.code)||!(Date.now()-follow.time<60000))return
- if(profile.rooms?.some(r=>r.code===follow.code))return
+ if(profile.rooms?.some(r=>r.game==='draw'&&r.code===follow.code))return
  send(follow.action,{code:follow.code})
 }
 let lobbyTimer

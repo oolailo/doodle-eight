@@ -25,6 +25,7 @@ def sync(d):
  with mail:
   alive=time.monotonic()
   hidden=set(d['hidden'])
+  sync_categories(d)
   for k,v in d.get('results',{}).items():
    if k in pending:pending.pop(k)[1]=v
   for k,box in list(pending.items()):
@@ -51,7 +52,7 @@ def manage(req,d):
  secret=cookie.get('__Host-desk')
  require(secret and re.fullmatch('[a-f0-9]{64}',secret.value),'请刷新页面')
  require(req.headers.get('Origin')=='https://blueme-game.duckdns.org','请求来源有误')
- require(d.get('op') in ('status','pair','logout','list','submit','review','resolve','pause','export','account_state','account_password','vote_state'),'无效操作')
+ require(d.get('op') in ('status','pair','logout','list','submit','review','resolve','pause','export','account_state','account_password','vote_state','categories','category_add','category_state'),'无效操作')
  d['device']=hashlib.sha256(secret.value.encode()).hexdigest()
  result=enqueue(d)
  if result.get('ok') and (d['op']=='account_password' or (d['op']=='account_state' and d.get('disabled'))):

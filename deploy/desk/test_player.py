@@ -211,6 +211,18 @@ def test_player():
    assert friends(visitor)[0]['incoming'] and 'rooms' not in friends(visitor)[0]
    assert not private()
    assert friends(visitor,'accept',id=fid)[0]['accepted']
+   relay=game['game_modules']['relay']['play']
+   book=relay(a,dict(a='create',public=False))
+   relay_list=dict(action='lobby',game='relay',type='private')
+   assert account(visitor,relay_list)['private'][0]['code']==book['code']
+   assert account(b,relay_list)['private']==[]
+   friends(a,'invite',game='relay',code=book['code'],id=fid)
+   invite=next(x for x in friends(visitor)[0]['rooms'] if x['game']=='relay')
+   assert invite['invited'] and invite['code']==book['code']
+   assert any(x['game']=='relay' and x['code']==book['code'] for x in account(a,dict(action='status'))['rooms'])
+   relay(visitor,dict(a='join',code=book['code']))
+   relay(visitor,dict(a='leave',code=book['code']))
+   relay(a,dict(a='leave',code=book['code']))
    assert len(private())==1 and private()[0]['code']==code and private()[0]['friends']==['Alice']
    assert code not in public()
    second_id=friends(b,'add',nickname='Guest2')[0]['id']
@@ -295,10 +307,42 @@ def test_player():
    admin.headers['Cookie']='__Host-desk='+'a'*64
    def desk(op,**kw):return game['manage'](admin,dict(op=op,**kw))
    assert desk('list',tab='players')=={'login':True}
+   assert desk('categories')=={'login':True}
+   assert desk('category_state',game='relay',c='成语',enabled=False)=={'login':True}
    assert desk('account_state',name='Alice',disabled=True)=={'login':True}
    reset=dict(name='ResetMe',newPassword='admin chosen password',confirmPassword='admin chosen password')
    assert desk('account_password',**reset)=={'login':True}
    db.execute('insert into devices values(?,null,0,4102444800)',(hashlib.sha256(b'a'*64).hexdigest(),))
+   request=worker['request'].__globals__
+   request['cats']=['成语','食物']
+   assert desk('category_add',c='测试分类')['ok']
+   rejected(desk,'category_add',c='测试分类')
+   rejected(desk,'category_state',game='relay',c='测试分类',enabled=False)
+   db.executemany('insert into words(w,c,h,t) values(?,?,?,?)',[('试题甲','成语','寓言','普通'),('试题乙','食物','水果','简单')])
+   assert desk('category_state',game='relay',c='成语',enabled=False)['ok']
+   rejected(desk,'category_state',game='relay',c='食物',enabled=False)
+   assert desk('categories')['rows'][0]['disabled']==['relay']
+   game['sync_categories']({'category_off':worker['disabled_categories']()})
+   assert '成语' in game['draw_categories']()
+   assert set(game['sample_words'](100)).isdisjoint(game['banks']['成语'])
+   desk('category_state',game='relay',c='成语',enabled=True)
+   desk('category_state',game='draw',c='成语',enabled=False)
+   game['sync_categories']({'category_off':worker['disabled_categories']()})
+   assert '成语' not in game['draw_categories']()
+   assert desk('categories')['rows'][0]['disabled']==['draw']
+   desk('category_state',game='draw',c='成语',enabled=True)
+   game['sync_categories']({})
+   db.execute("delete from words where w in ('试题甲','试题乙')")
+   draw_before=desk('list',tab='draw_stats',q='Alice')
+   assert draw_before['rows'][0]['score']==6
+   assert desk('list',tab='relay_stats')['total']==0
+   relay_record=dict(op='relay_result',id='relay01',ts=123,players=[['Alice',2,2,1,3,1,2,1],['Bob',2,2,2,4,1,1,0]])
+   dispatch(relay_record);dispatch(relay_record)
+   assert desk('list',tab='draw_stats',q='Alice')==draw_before
+   assert desk('list',tab='relay_stats',q='Alice')['rows'][0]['best']==1
+   assert desk('list',tab='relay_matches',q='relay01')['total']==2
+   assert desk('list',tab='draw_matches',q='relay01')['total']==0
+   assert desk('list',tab='relay_stats')['summary']==[1,2,4,4,3,7,2,3,1]
    users=desk('list',tab='players',q='ali')
    assert desk('list',tab='players',q='蓝鲸')['rows'][0]['name']=='Bob'
    assert users['total']==1 and set(users['rows'][0])=={'name','nickname','disabled','created','last_login','games','rounds','score','likes','hits','draw_hits'}

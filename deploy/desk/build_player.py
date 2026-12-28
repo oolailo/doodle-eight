@@ -22,12 +22,15 @@ if data['version']==22:
 g=g.replace("elif self.path=='/feedback':result=feedback(d)", "elif self.path=='/feedback':\n    with lock:check_seat(self,d)\n    result=feedback(d)")
 g=g.replace("   room=rooms[code];player=room['players'][key]", "   check_seat(req,d);room=rooms[code];player=room['players'][key]") if 'check_seat(req,d);room=' not in g else g
 def source(file):return (base/file).read_text(encoding='utf-8-sig')
-shared=source('party/account.js')+'\n'+source('party/friends.js')
+shared=source('users/account.js')+'\n'+source('users/friends.js')
 catalog=json.loads(source('party/games.json'))
-home=source('party/home.html').replace('/* SHARED */',shared).replace('/* CATALOG */',json.dumps(catalog,ensure_ascii=False).replace('<',r'\u003c'))
-server=source('party/account.py')+'\n'+source('player.py')+'\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
+def template(name):
+ return source(name).replace('/* THEME */',source('shared/theme.css')).replace('/* SHARED */',shared)
+relay=template('games/relay/index.html').replace('/* STYLE */',source('games/relay/style.css')).replace('/* RELAY */',source('games/relay/game.js')+'\n'+source('games/relay/end.js'))
+home=template('party/home.html').replace('/* CATALOG */',json.dumps(catalog,ensure_ascii=False).replace('<',r'\u003c'))
+server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
 g=g[:g.index('# Sessions live' if '# Sessions live' in g else 'class Handler(')]+server+g[g.index('class Handler('):]
-h=h[:h.index('function playerPanel(' if 'function playerPanel(' in h else 'function home()')]+shared+'\n'+source('player.html')+'\n'+h[h.index('function home()'):]
+h=h[:h.index('function playerPanel(' if 'function playerPanel(' in h else 'function home()')]+shared+'\n'+source('games/draw/player.html')+'\n'+h[h.index('function home()'):]
 admin=(base/'admin.html').read_text(encoding='utf8')
 g='\n'.join('ADMIN='+repr(admin) if line.startswith('ADMIN=') else line for line in g.split('\n'))
 bridge=(base/'bridge.py').read_text(encoding='utf8')
@@ -74,10 +77,10 @@ if data['version']<28:
  g=g.replace('def quip(r,event):','# Bullet server\ndef quip(r,event):')
  h=h.replace('function home(){','// Bullet client\nfunction home(){')
  h=h.replace('</style>','</style><style id="bulletStyle"></style>',1)
-g=embed(g,'# Bullet server','def quip(r,event):','bullets.py') if '# Bullet server' in g else embed(g,'def add_bullet(','def quip(r,event):','bullets.py')
-h=embed(h,'// Bullet client' if '// Bullet client' in h else 'function home(){', 'function home(){','bullets.js')
+g=embed(g,'# Bullet server','def quip(r,event):','games/draw/bullets.py') if '# Bullet server' in g else embed(g,'def add_bullet(','def quip(r,event):','games/draw/bullets.py')
+h=embed(h,'// Bullet client' if '// Bullet client' in h else 'function home(){', 'function home(){','games/draw/bullets.js')
 start=h.index('<style id="bulletStyle">')+len('<style id="bulletStyle">')
-h=h[:start]+(base/'bullets.css').read_text(encoding='utf-8-sig')+h[h.index('</style>',start):]
+h=h[:start]+(base/'games/draw/bullets.css').read_text(encoding='utf-8-sig')+h[h.index('</style>',start):]
 if data['version']<29:
  start=g.index(" if d.get('job'):",g.index('def agent('))
  g=g[:start]+" return process_vision(d,t,local)\nAI_CUTOFF=30\n"+g[g.index('def next_round('):]
@@ -108,7 +111,7 @@ function settings(s){""")
  h=h.replace("'+s.reveal+' 秒</p>'","'+s.reveal+' 秒</p><p>'+aiTiming(s)+'</p>'")
  h=h.replace('<div>揭晓与反馈时间',"""<div><label>AI 停猜时间 <select id="aiCutoffSel" onchange="saveTimes()">'+opts([0,5,10,15,20,30,45,60,90,120,150,180,240],s.ai_cutoff).replace('>0 秒<','>猜到结束<')+'</select></label><br><small>'+aiTiming(s)+'</small></div><div>揭晓与反馈时间""")
  h=h.replace("send('settings',{rounds:", "send('settings',{ai_cutoff:+$('aiCutoffSel').value,rounds:")
-g=embed(g,'DEFAULT_AI_CUTOFF=','def next_round(','ai_turn.py')
+g=embed(g,'DEFAULT_AI_CUTOFF=','def next_round(','games/draw/ai_turn.py')
 if data['version']<32:
  h=h.replace("function home(){","function home(){\n resetConnection()")
  h=h.replace("function stopVoice(msg=''){","""let voiceRetry,voiceFailures=0
@@ -130,15 +133,15 @@ function stopVoice(msg='',retrying=false){
  if(!retrying)voiceFailures=0""")
  h=h.replace("if(ws===sock)stopVoice('已断开，点按重连')","if(ws===sock)retryVoice()")
  h=h.replace(" joined=true;$('joinV')"," voiceFailures=0;joined=true;$('joinV')")
-h=embed(h,'function send(a,data=' if data['version']<32 else 'let failures=0,','const phrases=','reconnect.js')
+h=embed(h,'function send(a,data=' if data['version']<32 else 'let failures=0,','const phrases=','games/draw/reconnect.js')
 g=g.replace("players=[[u['name'],u['score'],u['likes']]","players=[[u['account'],u['score'],u['likes']]")
 assert "players=[[u['account'],u['score'],u['likes']" in g
 if data['version']<34:
  h=h.replace('function say(i){','// Answer viewport\nfunction say(i){')
  h=h.replace('</style>','</style><style id="answerViewport"></style>',1)
-h=embed(h,'// Answer viewport' if '// Answer viewport' in h else '// Keep the canvas','function say(i){','answer_viewport.js')
+h=embed(h,'// Answer viewport' if '// Answer viewport' in h else '// Keep the canvas','function say(i){','games/draw/answer_viewport.js')
 start=h.index('<style id="answerViewport">')+len('<style id="answerViewport">')
-h=h[:start]+(base/'answer_viewport.css').read_text(encoding='utf-8-sig')+h[h.index('</style>',start):]
+h=h[:start]+(base/'games/draw/answer_viewport.css').read_text(encoding='utf-8-sig')+h[h.index('</style>',start):]
 if data['version']<36:
  g=g.replace(" if a=='start':",""" if a=='ready':
   require(key!=host and r['phase'] in ('wait','done') and type(d.get('value')) is bool,'当前不能修改准备状态')
@@ -158,7 +161,7 @@ if data['version']<36:
  h=h.replace('${seats(s,done)}','${visibilityControls(s)}${seats(s,done)}')
  i=h.index("${s.host?",h.index("send('leave')\">离开房间"))
  h=h[:i]+'${readyControls(s,done)}'+h[h.index('</article>',i):]
-h=embed(h,'function lobbyMarkup()' if 'function lobbyMarkup()' in h else 'function home(){','function home(){','lobby.js')
+h=embed(h,'function lobbyMarkup()' if 'function lobbyMarkup()' in h else 'function home(){','function home(){','games/draw/lobby.js')
 if data['version']<37:
  g=g.replace("   return self.send(ADMIN.encode(),'text/html')","""   match=re.search(r'(?:^|; *)__Host-desk=([0-9a-f]{64})(?:;|$)',self.headers.get('Cookie',''))
    allowed=False
@@ -191,7 +194,7 @@ if data['version']<39:
  r['art'].append([v for line in r['lines'] for v in line])
 """+g[end:]
  g=g.replace("art=json.loads(r['art']) if result","art=r['art'] if result")
-h=embed(h,'let recap=null','function playerPanel(','awards.js')
+h=embed(h,'let recap=null','function playerPanel(','games/draw/awards.js')
 if data['version']<40:
  g=g.replace(" if a=='visibility':", """ if a=='room_title':
   require(key==host and r['phase'] in ('wait','done'),'仅房主可在开局前修改房间名')
@@ -213,7 +216,18 @@ if data['version']<42:
              """${own||(!u&&q)?'disabled':''} onclick="${u?"memberMenu('player',"+s.players.indexOf(u)+",true)":"send('move',{seat:"+i+",target:0})"}" """.strip())
  h=h.replace("icons[p[i][3]]+esc(n)+' '+v", "icons[p[i][3]]+memberName(s,'player',i)+' '+v")
 assert "memberMenu('player'," in h and "icons[p[i][3]]+memberName" in h
-data['version']=48
+if data['version']<49:
+ g=g.replace("else 4096))", "else 32768 if self.path=='/game' else 4096))")
+ g=g.replace("    busy=any(r['phase']", "    busy=relay_busy() or any(r['phase']")
+data['version']=49
+if '  sync_categories(d)' not in g:
+ g=g.replace("  hidden=set(d['hidden'])","  hidden=set(d['hidden'])\n  sync_categories(d)")
+ g=g.replace("def draw(r,n):","def draw(r,n):\n refresh_categories(r)")
+ g=g.replace(" r=rooms[code];p=r['players']\n if r['phase'] in ('wait','done'):"," r=rooms[code];p=r['players']\n available=refresh_categories(r)\n if r['phase'] in ('wait','done'):")
+ g=g.replace("k=='all' or k in banks","k=='all' or k in available").replace("r['cats']=list(banks)","r['cats']=available").replace("len(cats)==len(banks)","len(cats)==len(available)")
+ g=g.replace("sizes=sizes if r['phase']", "sizes={k:sizes[k] for k in available} if r['phase']")
+ h=h.replace('s.difficulty,s.cats,s.swap','s.difficulty,s.cats,s.sizes,s.swap')
+assert 'busy=relay_busy()' in g and "32768 if self.path=='/game'" in g
 assert 'playerPanel(drawLobby,showStats)' in h and 'self.send(party_page(self.path)' in g
 assert "artist['draw_hits']+=1" in g
 assert "u['likes'],u['hits'],u['draw_hits']]" in g

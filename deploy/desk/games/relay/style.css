@@ -1,0 +1,40 @@
+main{max-width:790px;margin:18px auto;padding-bottom:36px}
+header b{font-size:21px}a{color:#5938ae;font-weight:750;text-decoration:none}
+button,select{font-size:15px;padding:8px 12px}
+button:disabled{opacity:.55;cursor:default;box-shadow:none}
+select{border:2px solid;border-radius:12px;background:white;color:inherit;font-weight:bold}
+button.gold,.gold{background:#ffcf36}
+.hero,.box,.card{background:#fffefa;border:2px solid;border-radius:20px;padding:18px;margin:16px 0;box-shadow:3px 4px #252337}
+.hero{background:#abead8;padding:24px;background-image:radial-gradient(#ffffff66 1px,transparent 2px);background-size:13px 13px}
+.hero h2{font-size:clamp(30px,7vw,47px);letter-spacing:.04em;line-height:1.2}
+.hero p{font-weight:650;color:#263d41}
+.steps{display:flex;gap:10px;align-items:center;font-size:21px}
+.steps b{font-size:15px;padding:6px 10px;background:white;border:2px solid;border-radius:10px;transform:rotate(-4deg)}
+.steps b:nth-child(2){background:#ffe082;transform:rotate(4deg)}
+summary{cursor:pointer;color:#5b389e;font-weight:bold;margin:15px 0 4px}
+#number{flex:1;width:120px}
+.seats,.gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.seat{border:2px dashed #9994ac;border-radius:16px;padding:13px 3px;background:#f7f6fa;text-align:center;overflow-wrap:anywhere}
+.seat.active{border:2px solid #252337;background:#eee7ff}.seat.mine{background:#ffe186}
+.seat span{display:block;font-size:26px}.seat small{display:block;font-size:13px}
+.tag{display:inline-block;background:#eae2ff;border-radius:14px;padding:4px 10px;font-size:14px;font-weight:750}
+.progress{height:7px;margin:12px 0;background:#eee;border-radius:8px;overflow:hidden}
+.progress div{height:100%;background:#7852da;transition:width .3s}
+canvas{width:100%;display:block;aspect-ratio:5/3;background:white;border:2px solid;border-radius:14px;margin:10px 0}
+#board{touch-action:none;user-select:none;cursor:crosshair}
+.palette,.tools{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 0}
+.palette button{width:32px;height:32px;padding:0;border-radius:50%;box-shadow:none}
+.selected,[aria-pressed=true]{outline:3px solid #8058df;outline-offset:2px}
+.tools button,.vote button{font-size:14px;padding:6px 10px}
+#work h2,.center{text-align:center;overflow-wrap:anywhere}
+.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gallery button{min-width:0;padding:8px;overflow-wrap:anywhere}
+.gallery canvas{border:1px solid #d0cbdd;margin:2px 0 8px}
+.vote{padding:12px 0;border-top:1px dashed #aaa;overflow-wrap:anywhere}
+.vote .row{justify-content:flex-start;margin-top:9px}
+.vote button:first-child{background:#c9f6dc}.vote button:nth-child(2){background:#ffd6ce}
+.caption{font-size:17px;margin:10px 0;font-weight:bold;overflow-wrap:anywhere}
+#frame{animation:arrive .24s ease-out}
+@keyframes arrive{from{opacity:.3;transform:translateY(8px)}}
+#msg:empty{margin:5px 0}
+@media(max-width:520px){.hero,.box,.card{padding:12px}.row{gap:7px}.seats{gap:5px}.seat{font-size:13px}.palette{gap:6px}.palette button{width:28px;height:28px}button,select{padding:8px;font-size:14px}.steps{gap:5px}.steps b{font-size:13px}.box h2{font-size:20px}}

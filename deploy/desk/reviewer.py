@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS friendships(
 CREATE INDEX IF NOT EXISTS by_recipient ON friendships(recipient);
 CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY,code TEXT UNIQUE,expires INT,until INT);
 CREATE TABLE IF NOT EXISTS words(w TEXT PRIMARY KEY,c TEXT,h TEXT,t TEXT,paused INT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS extra_categories(c TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS category_off(game TEXT,c TEXT,PRIMARY KEY(game,c));
+CREATE TABLE IF NOT EXISTS relay_stats(
+ match_id TEXT NOT NULL,ts INTEGER NOT NULL,name TEXT COLLATE NOCASE NOT NULL,
+ art INTEGER,guesses INTEGER,correct INTEGER,yes_votes INTEGER,no_votes INTEGER,art_votes INTEGER,best INTEGER,
+ PRIMARY KEY(match_id,name));
+CREATE INDEX IF NOT EXISTS relay_by_player ON relay_stats(name);
 CREATE TABLE IF NOT EXISTS votes(pic TEXT,seat INT,w TEXT,tag TEXT,closed INT DEFAULT 0,PRIMARY KEY(pic,seat));
 CREATE INDEX IF NOT EXISTS byword ON votes(w);
 CREATE TABLE IF NOT EXISTS rounds(pic TEXT PRIMARY KEY,w TEXT,hit INT);
@@ -47,7 +54,7 @@ def init(path):
  packs=json.loads(next(l for l in path.read_text().splitlines() if l.startswith('packs='))[6:])
  if not packs:raise RuntimeError('Historical release requires encrypted recovery')
  rows=[(w,c,h,levels[i]) for c,g in packs.items() for h,tiers in g.items() for i,s in enumerate(tiers) for w in s.split()]
- cats=list(dict.fromkeys([*packs,'诗词歌赋']))
+ cats=list(dict.fromkeys([*packs,'诗词歌赋',*(r[0] for r in run('select c from extra_categories order by c'))]))
  aliases=set(json.loads((root/'aliases.json').read_text()))
  with db:
   db.executemany('insert into words(w,c,h,t) values(?,?,?,?) on conflict(w) do update set c=excluded.c,h=excluded.h,t=excluded.t',rows)
@@ -145,8 +152,29 @@ def friendships(d):
              order by accepted,incoming desc,p.nickname""",name,name,name,name)
  return dict(friends=[dict(row) for row in rows])
 
+def disabled_categories():
+ return {game:[row[0] for row in run('select c from category_off where game=?',game)] for game in ('draw','relay')}
+
+def category_rows():
+ off=disabled_categories()
+ rows={c:dict(c=c,active=0,paused=0,levels=[0,0,0],pending=0,feedback=0,
+              disabled=[game for game in off if c in off[game]]) for c in cats}
+ for c,t,paused,n in run('select c,t,paused,count(*) from words group by c,t,paused'):
+  if c not in rows:continue
+  rows[c]['paused' if paused else 'active']+=n
+  if not paused:rows[c]['levels'][levels.index(t)]+=n
+ for c,n in run("select c,count(*) from queue where status in ('待审','存疑') group by c"):
+  if c in rows:rows[c]['pending']=n
+ for c,n in run('select c,count(*) from votes join words using(w) where closed=0 group by c'):
+  if c in rows:rows[c]['feedback']=n
+ return list(rows.values())
+
 def request(d):
  op=d['op'];now=int(time.time())
+ if op=='relay_result':
+  db.executemany('insert or ignore into relay_stats values(?,?,?,?,?,?,?,?,?,?)',
+                 [(d['id'],d['ts'],*row) for row in d['players']])
+  return {'ok':True}
  if op=='player_friends':return friendships(d)
  if op=='match_result':
   db.executemany('insert or ignore into match_stats(name,match_id,rounds,score,likes,hits,draw_hits) values(?,?,?,?,?,?,?)',
@@ -189,6 +217,27 @@ def request(d):
    run('insert or replace into devices values(?,?,?,0)',dev,code,now+600)
   return {'login':True,'code':row[0] if row else code}
  if op=='status' or op=='pair':return {'ok':True,'cats':cats}
+ if op=='categories':
+  return dict(rows=category_rows(),cats=cats)
+ if op=='category_add':
+  c=clean(d,'c',16)
+  require(re.fullmatch(r'[一-鿿A-Za-z0-9]{2,16}',c) and c.lower()!='all','分类名需为 2–16 个汉字、字母或数字')
+  require(c.casefold() not in {k.casefold() for k in cats},'分类名已存在')
+  run('insert into extra_categories values(?)',c)
+  log('新建分类',c,dev)
+  cats.append(c)
+  return dict(ok=True)
+ if op=='category_state':
+  game=d.get('game');c=d.get('c');enabled=d.get('enabled')
+  require(game in ('draw','relay') and c in cats and type(enabled) is bool,'游戏或分类无效')
+  require(one('select 1 from words where c=? and paused=0',c),'该分类暂无已发布的可用题目')
+  if enabled:
+   run('delete from category_off where game=? and c=?',game,c)
+  else:
+   require(one('select 1 from words where paused=0 and c<>? and c not in (select c from category_off where game=?)',c,game),'每款游戏至少保留一个可用分类')
+   run('insert or ignore into category_off values(?,?)',game,c)
+  log('启用分类' if enabled else '停用分类',game+'/'+c,dev)
+  return dict(ok=True)
  if op=='logout':
   run('delete from devices where device=?',dev)
   return {'login':True}
@@ -218,6 +267,19 @@ def request(d):
   args=[q];page=max(0,min(500,int(d.get('page',0))))
   summary=[one('select count(*) from '+s)[0] for s in ['words where paused=0',"queue where status in ('待审','存疑')",'votes where closed=0','rounds','words where paused=1']]
   summary.append(one('select count(*) from players')[0])
+  if tab in ('draw_stats','relay_stats','draw_matches','relay_matches'):
+   relay=tab.startswith('relay')
+   table='relay_stats' if relay else 'match_stats'
+   fields=['art','guesses','correct','yes_votes','no_votes','art_votes','best'] if relay else ['rounds','score','likes','hits','draw_hits']
+   summary=list(one('select count(distinct match_id),count(distinct name),'+','.join('coalesce(sum('+f+'),0)' for f in fields)+' from '+table))
+   group=tab.endswith('stats')
+   columns=('count(*) games,'+','.join('sum(s.'+f+') '+f for f in fields)) if group else 's.match_id,'+('s.ts,' if relay else '')+','.join('s.'+f for f in fields)
+   sql='select s.name,p.nickname,'+columns+' from '+table+' s left join players p on p.name=s.name where (s.name like ? or p.nickname like ? or s.match_id like ?)'
+   args=[q,q,q]
+   if group:sql+=' group by s.name'
+   order='games desc,s.name' if group else 's.rowid desc'
+   total=one('select count(*) from ('+sql+')',*args)[0]
+   return dict(summary=summary,rows=[dict(x) for x in run(sql+' order by '+order+' limit 20 offset ?',*args,page*20)],total=total)
   if tab=='players':
    sql='select name,nickname,created,last_login,disabled from players where (instr(lower(name),lower(?))>0 or instr(lower(nickname),lower(?))>0)'
    args=[q[1:-1]]*2
@@ -283,7 +345,7 @@ def worker():
  results={};last=0
  while True:
   try:
-   payload=dict(token=key,results=results,hidden=[r[0] for r in run('select w from words where paused=1')])
+   payload=dict(token=key,results=results,category_off=disabled_categories(),hidden=[r[0] for r in run('select w from words where paused=1')])
    req=urllib.request.Request('http://127.0.0.1:18781/desk-sync',json.dumps(payload,ensure_ascii=False).encode(),{'Content-Type':'application/json'})
    with urllib.request.urlopen(req,timeout=9) as resp:tasks=json.load(resp)['tasks']
    results={}
@@ -292,7 +354,7 @@ def worker():
      with db:
       saved=one('select result from receipts where id=?',ref)
       result=json.loads(saved[0]) if saved else request(d)
-      if not saved and (d['op'] in ('pause','submit','review','resolve','account_state','account_password','vote_state','player_password') or
+      if not saved and (d['op'] in ('pause','submit','review','resolve','account_state','account_password','vote_state','player_password','category_add','category_state') or
                         d['op']=='player_friends' and d['cmd'] in ('add','accept','remove')):
        run('insert into receipts values(?,?,?)',ref,int(time.time()),json.dumps(result))
       results[ref]=result

@@ -4,34 +4,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>派对游戏</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#fff9e9 radial-gradient(#ded4ba 1px,transparent 1px) 0 0/20px 20px;color:#252337;font:16px/1.5 system-ui,sans-serif}
-main{width:min(94%,920px);margin:clamp(18px,5vh,60px) auto;padding:0 5px}
-h1{text-align:center;letter-spacing:.1em;font-size:clamp(38px,8vw,64px);line-height:1.15;margin:0 0 28px;font-weight:1000}
-h1 span{display:inline-block;transform:rotate(-5deg);color:#ffd343;-webkit-text-stroke:1.6px #252337;text-shadow:2px 4px #252337}
-h1 span:nth-child(even){transform:rotate(5deg);color:#ff9078}
-h1 span:nth-child(3){color:#84dcff}h1 span:last-child{color:#bba0ff}
-h2{font-size:23px;margin:0}
-p,small{color:#645e70;font-size:14px}
-.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-button,input,dialog,#playerPanel,.game{border:2px solid #252337;border-radius:14px;color:inherit;font:inherit;background:white}
-input{padding:10px;display:block;width:100%;margin-top:5px}
-button,.go{padding:8px 13px;cursor:pointer;font-weight:750;box-shadow:1px 3px #252337}
-button:active,.game:active{transform:translateY(2px);box-shadow:none}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #9066ed;outline-offset:3px}
-dialog{width:min(94vw,440px);padding:20px}dialog::backdrop{background:#25233788}
-#playerPanel,.game{border-width:3px;border-radius:22px;box-shadow:4px 5px #252337}
-#playerPanel{max-width:448px;margin:auto;padding:22px}
-#playerPanel:has(+ #playerLobby:not([hidden])){max-width:none;padding:14px 18px}
-#playerPanel b{margin-right:auto}
-.primary{width:100%;margin-top:20px;background:#ffcf36}
-#msg{text-align:center;color:#a52c37;margin:12px auto}
-#friendButton{background:#e7dcff}
+/* THEME */
 #games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:22px;margin-top:18px}
 .game{display:flex;align-items:center;justify-content:space-between;text-decoration:none;padding:clamp(16px,4vw,32px);background:#ffe286;overflow:hidden}
 .game h3{font-size:clamp(26px,5vw,40px);margin:6px 0}
 .game p{color:#443646;margin:0 0 20px}
 .game svg{width:38%;max-width:280px;flex-shrink:0}
+.game[href="/?game=relay"]{background:#abead8}
 .go{display:inline-block;border:2px solid;border-radius:14px;background:white}
 @media(max-width:500px){.game svg{width:32%}#playerPanel b{width:100%}button{font-size:14px}}
 </style>
@@ -60,6 +39,21 @@ dialog{width:min(94vw,440px);padding:20px}dialog::backdrop{background:#25233788}
    <path d="M166 76v4m17-4v4m-14 9q6 7 12 0"/>
   </g>
   <path d="M199 123l5 14 14 5-14 5-5 14-5-14-14-5 14-5Z" fill="#fff"/>
+ </svg>
+</template>
+<template id="relayArt">
+ <svg viewBox="0 0 200 200" fill="#fff" stroke="#252337" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+  <g transform="rotate(-12 85 76)">
+   <rect x="16" y="22" width="122" height="116" rx="13" fill="#252337"/>
+   <rect x="12" y="17" width="122" height="116" rx="13"/>
+   <path d="M41 60Q44 34 64 44Q80 20 100 51Q121 53 109 73Q96 87 72 78Q44 87 41 60Z" fill="#ffda55"/>
+   <path d="M61 58v4m24-4v4m-19 6q7 6 13 0M54 97l-5 9m23-12-5 9m22-6-5 9" fill="none"/>
+  </g>
+  <path d="M139 24q47 9 43 53l-13-15m13 15 10-17" fill="none"/>
+  <g transform="rotate(10 130 140)">
+   <path d="M76 109q0-14 14-14h80q14 0 14 14v44q0 14-14 14h-37l-21 19v-19H90q-14 0-14-14Z" fill="#c2a7ff"/>
+   <path d="M114 121q0-15 17-15t14 15q-1 8-14 12v5m0 12v1" fill="none" stroke-width="7"/>
+  </g>
  </svg>
 </template>
 <script>

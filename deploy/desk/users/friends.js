@@ -50,7 +50,7 @@ function showFriends(){
     button(f.incoming?'拒绝':'撤回',()=>update('remove',data))
     continue
    }
-   const here=f.rooms.some(x=>x.code===session?.code)
+   const here=f.rooms.some(x=>session&&x.game===(session.game||'draw')&&x.code===session.code)
    const button=row(f.nickname+' · '+(here?'同一房间':f.rooms.length?'在房间':f.online?'大厅在线':'离线'))
    if(session&&!watching&&!here)button('邀请',()=>update('invite',{...data,...session},'邀请已发送，60 秒内有效'),'#ffcf36')
    button('删除',()=>{if(confirm('解除与 '+f.nickname+' 的好友关系？'))update('remove',data)})
@@ -63,7 +63,7 @@ function showFriends(){
      enterRoom(action,x)
     }
     if(!x.playing&&!x.full)follow('跟随加入',()=>enter('join'),'#ffcf36')
-    follow('观战',()=>enter('watch'))
+    if(x.game==='draw')follow('观战',()=>enter('watch'))
    }
   }
  }
