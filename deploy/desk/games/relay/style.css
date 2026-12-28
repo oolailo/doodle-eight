@@ -70,3 +70,12 @@ canvas{width:100%;display:block;aspect-ratio:5/3;background:white;border:2px sol
  #brush .tools button{padding-inline:4px}
  #brush .tools label{min-width:105px}
 }
+
+.gallery button:only-child{grid-column:1/-1;width:100%;max-width:650px;justify-self:center}
+
+.seats .seat{min-width:0;padding:7px 2px;box-shadow:none;white-space:normal;line-height:1.35}
+.seats .mine:disabled{opacity:1}
+.seats .seat span{margin:3px auto}
+.swapNotice{background:#fff1bd;border-radius:12px;padding:10px;margin-top:10px}
+#memberDialog{width:min(94vw,540px);max-height:85dvh;overflow:auto}
+#roomMembers{font-size:13px;padding:4px 8px}

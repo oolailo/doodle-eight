@@ -226,7 +226,14 @@ if data['version']<49:
  g=g.replace("else 4096))", "else 32768 if self.path=='/game' else 4096))")
  g=g.replace("    busy=any(r['phase']", "    busy=relay_busy() or any(r['phase']")
 h=h[:h.index('function splitMix(')]+mix+h[h.index('function previewMix('):]
-data['version']=51
+g=embed(g,'def guess(r,me,s,t):','def choices(','games/draw/scoring.py')
+if data['version']<52:
+ g=g.replace('def next_round(r,t):\n','def next_round(r,t):\n r["all_bonus"]=0\n')
+ g=g.replace("return dict(ai_cutoff=r['ai_cutoff'],voices=", "return dict(allBonus=r.get('all_bonus',0),ai_cutoff=r['ai_cutoff'],voices=")
+ h=h.replace('每有一人猜中，画手加 1 分。','每有一人猜中，画手加 1 分。其他真人玩家全部猜中时，画手额外获得参赛人数的一半（向下取整，含画手，不含 AI 和观战者）。')
+ h=h.replace("+' 猜中了！':'本题无人猜中')+feedbackButtons(s)", "+' 猜中了！':'本题无人猜中')+(s.allBonus?'<p>🎨 全员猜中，画手额外 +'+s.allBonus+' 分</p>':'')+feedbackButtons(s)")
+data['version']=52
+assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g
 if '  sync_categories(d)' not in g:
  g=g.replace("  hidden=set(d['hidden'])","  hidden=set(d['hidden'])\n  sync_categories(d)")
  g=g.replace("def draw(r,n):","def draw(r,n):\n refresh_categories(r)")

@@ -138,7 +138,7 @@ def test_player():
     payload=game['unsettled'][live['result']['id']]
     dispatch(payload);dispatch(payload)
    assert account(a,stats)==dict(games=2,rounds=3,score=6,likes=3,hits=3,draw_hits=0)
-   assert account(b,stats)==dict(games=2,rounds=3,score=3,likes=0,hits=0,draw_hits=3)
+   assert account(b,stats)==dict(games=2,rounds=3,score=6,likes=0,hits=0,draw_hits=3)
    assert account(viewers[0],stats)['games']==0
    live.update(phase='play',word='hidden',turn=0,lines=[[[0,4,5,6]]])
    for v in viewers[1:4]:
@@ -264,8 +264,26 @@ def test_player():
    trio=list(active['players'].values())
    for guesser in (trio[0],trio[2]):
     game['guess'](active,guesser,active['word'],time.monotonic())
-   assert trio[1]['draw_hits']==1 and trio[1]['score']==2
+   assert trio[1]['draw_hits']==1 and trio[1]['score']==3 and active['all_bonus']==1
    assert trio[0]['hits']==trio[2]['hits']==1
+   for count in range(2,13):
+    seats=[dict(name=str(i),solved=0,score=0,guessPoints=0,hits=0,draw_hits=0) for i in range(count)]
+    trial=dict(active,players=dict(enumerate(seats)),turn=0,phase='play',win='',all_bonus=0,spicy=False,
+               bot=None,word='苹果',chat=[],until=100,began=0)
+    for rank,u in enumerate(seats[1:]):
+     game['guess'](trial,u,'苹果',1)
+     assert u['score']==count-rank
+     if rank<count-2:assert seats[0]['score']==rank+1 and not trial['all_bonus']
+    assert seats[0]['score']==count-1+count//2 and seats[0]['draw_hits']==1
+    assert seats[0]['guessPoints']==0 and trial['phase']=='show'
+   for ai_first in (True,False):
+    bot=dict(name='AI',score=0,solved=0)
+    for u in seats[:2]:u.update(score=0,solved=0)
+    trial.update(players=dict(enumerate(seats[:2])),bot=bot,phase='play',win='',all_bonus=0,until=100,ai_cutoff=0)
+    for u in ([bot,seats[1]] if ai_first else [seats[1],bot]):
+     game['guess'](trial,u,'苹果',1)
+     assert trial['all_bonus']==int(bool(seats[1]['solved']))
+    assert seats[0]['score']==3
    after=kick(a,new,'Bob',2)
    account(b,dict(action='rename',nickname='蓝鲸'))
    rejected(play,b,join)

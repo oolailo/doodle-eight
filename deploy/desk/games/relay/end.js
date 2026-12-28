@@ -6,16 +6,15 @@ function review(s){
   const art=visible%2===0?line:chain[visible-2]
   html+='<div class="caption">'+name(art.by)+' 画的是「'+esc(chain[visible-visible%2-2].value||'自由创作')+'」</div>'+
    (art.value?board('screen'):'<p>未交画</p>')
-  if(visible%2)html+='<div class="caption">'+name(line.by)+' 猜「'+esc(line.value||'未作答')+'」</div>'
+  if(visible%2)html+='<div class="caption">'+name(line.by)+' 猜「'+esc(line.value||(visible===chain.length?'无':'未作答'))+'」</div>'
  }
  $('work').innerHTML=html+'</div>'
  if($('screen'))draw($('screen'),chain[visible%2?visible-2:visible-1].value)
  if(visible<chain.length)return
  const final=chain.at(-1).value
- if(!final)return
  const vote=document.createElement('div')
  vote.className='vote center'
- vote.innerHTML='<h2>原题「'+esc(chain[0].value)+'」 → 最终结果「'+esc(final||'未作答')+'」</h2>'
+ vote.innerHTML='<h2>原题「'+esc(chain[0].value)+'」 → 最终结果「'+esc(final||'无')+'」</h2>'
  $('work').append(vote)
  if(s.submitted){vote.insertAdjacentHTML('beforeend','<p>已提交，等待其他玩家。</p>');return}
  const options=document.createElement('div')
@@ -30,16 +29,19 @@ function review(s){
 }
 function gallery(s){
  const done=s.phase==='done',work=$('work')
- work.innerHTML='<h2>'+(done?'🏆 最佳画作':'选出最佳画作')+'</h2><p>'+(done?
-  (s.winners.length?'最高票作品 · 共 '+s.winners.length+' 幅':'本局无人获票'):
-  (s.submitted?'已投票，等待揭晓。':'每人一票，不可投给自己。点击画作即可放大。'))+'</p><div class="gallery" id="artList"></div>'
- for(const [c,chain] of s.chains.entries()){
-  for(let i=1;i<chain.length;i+=2){
-   const art=chain[i],key=c+'-'+i
-   if(!art.value||done&&!s.winners.includes(key))continue
-   const b=document.createElement('button')
-   const title=s.players[art.by].nick+' · '+(chain[i-1].value||'自由创作')
-   b.innerHTML=board('piece'+key)+esc(title)+(done?' · '+s.votes[key]+' 票':art.by===s.me?'（我）':'')
+ if(done){
+  work.innerHTML='<h2>🏆 全场最高赞画作</h2>'+(s.works.length?'':'<p>本局暂无获赞画作</p>')
+ }else{
+  const [yes,no]=s.result
+  const verdict=!yes&&!no?'无人投票':yes===no?'平票':yes>no?'猜对了':'猜错了'
+  work.innerHTML='<h2>第 '+(s.index+1)+' 题 · '+esc(s.original)+'</h2><p>'+verdict+' · 对 '+yes+' / 错 '+no+'</p><p>'+
+    (s.submitted?'已提交，等待下一阶段。':'点击画作放大并点赞，每题可赞一幅他人的画。')+'</p>'
+ }
+ work.insertAdjacentHTML('beforeend','<div class="gallery" id="artList"></div>')
+ for(const art of s.works){
+   const key=art.key,b=document.createElement('button')
+   const title=s.players[art.by].nick+' · '+(art.title||'自由创作')
+   b.innerHTML=board('piece'+key)+esc(title)+(done?' · 👍 '+art.likes:art.by===s.me?'（我）':'')
    $('artList').append(b);draw($('piece'+key),art.value)
    b.onclick=()=>{
     const dlg=document.createElement('dialog')
@@ -48,46 +50,25 @@ function gallery(s){
     dlg.querySelector('button').onclick=()=>dlg.close()
     if(!done&&!s.submitted&&art.by!==s.me){
      const choose=document.createElement('button')
-     choose.className='gold';choose.textContent='投给这幅'
+     choose.className='gold';choose.textContent='👍 点赞'
      choose.onclick=()=>{if(current?.stamp===s.stamp)act('submit',{value:key});dlg.close()}
      dlg.querySelector('div').append(choose)
     }
     dlg.onclose=()=>dlg.remove()
     dlg.id='previewArt';document.body.append(dlg);dlg.showModal();draw($('zoom'),art.value)
    }
-  }
  }
  if(!done&&!s.submitted){
-  const skip=document.createElement('button');skip.textContent='本轮弃权'
+  const skip=document.createElement('button');skip.textContent='跳过本题点赞'
   skip.onclick=()=>act('submit',{value:'skip'});work.append(skip)
  }
- work.insertAdjacentHTML('beforeend','<h2 style="margin-top:20px">接龙回顾</h2>')
- s.chains.forEach((chain,c)=>{
-  const details=document.createElement('details')
-  const [yes,no]=s.results[c]
-  const result=!yes&&!no?'未计票':yes===no?'有争议':yes>no?'猜对了':'猜错了'
-  details.innerHTML='<summary>'+(c+1)+' · '+esc(chain[0].value)+' → '+esc(chain.at(-1).value||'未作答')+' <span class="tag">'+result+' · 对 '+yes+' / 错 '+no+'</span></summary>'
-  work.append(details)
-  details.ontoggle=()=>{
-   if(!details.open||details.childElementCount>1)return
-   for(let i=2;i<chain.length;i+=2){
-    const art=chain[i-1],guess=chain[i]
-    const row=document.createElement('div')
-    row.className='vote'
-    row.innerHTML='<b>'+esc(s.players[art.by].nick)+' 画「'+esc(chain[i-2].value||'自由创作')+'」</b>'+
-      (art.value?board('recap'+c+'_'+i):'<p>未交画</p>')+
-      '<p>'+esc(s.players[guess.by].nick)+' 猜「'+esc(guess.value||'未作答')+'」</p>'
-    details.append(row)
-    if(art.value)draw(row.querySelector('canvas'),art.value)
-   }
-  }
- })
  if(done&&s.host)work.insertAdjacentHTML('beforeend','<button class="primary" onclick="act(\'again\')">再来一局</button>')
 }
 function display(data){
  const same=current&&current.code===data.code&&current.stamp===data.stamp&&current.phase===data.phase
- const s=same?{...current,...data}:data
+ const s=same&&data.phase!=='wait'?{...current,...data}:data
  const changed=!same||s.submitted!==current.submitted||s.visible!==current.visible||s.host!==current.host&&s.phase==='done'
+ if(current?.phase==='wait'&&s.phase!=='wait')$('memberDialog')?.close()
  current=s
  if(s.phase!=='wait'||!s.host)$('relaySettings')?.close()
  $('playerPanel').hidden=$('playerLobby').hidden=true
@@ -98,6 +79,11 @@ function display(data){
   const markup=waiting(s)+exit
   if(play.dataset.last===markup)return
   play.dataset.last=markup;play.innerHTML=markup
+  play.querySelector('.seats').onclick=chooseSeat
+  if(s.swap){
+   if($('acceptSeat'))$('acceptSeat').onclick=()=>act('accept',{request:s.swap.id})
+   $('cancelSeat').onclick=()=>act('cancel',{request:s.swap.id})
+  }
   $('invite').onclick=showFriends
   if(s.host)$('editRelay').onclick=()=>openRelaySettings(current)
   $('start').onclick=()=>s.host?act('start'):act('ready',{ready:!s.players[s.me].ready})
@@ -105,10 +91,11 @@ function display(data){
   play.dataset.last=''
   if(changed){
    $('previewArt')?.close()
-   const stage={pending:'接龙进度',draw:'画图',guess:'猜词',review:'接龙回放',best:'最佳画作投票',done:'本局结束'}[s.phase]
+   const stage={pending:'接龙进度',draw:'画图',guess:'猜词',review:'接龙回放',best:'本题点赞',done:'本局结束'}[s.phase]
    play.innerHTML='<div class="box"><div class="row"><b>'+stage+
-    (['draw','guess'].includes(s.phase)?' · 第 '+(s.step+1)+'/'+s.steps+' 棒':'')+'</b><span id="time" class="tag"></span></div>'+
+    (['draw','guess'].includes(s.phase)?' · 第 '+(s.step+1)+'/'+s.steps+' 棒':'')+'</b><button id="roomMembers">房间玩家</button><span id="time" class="tag"></span></div>'+
     '<div class="progress"><div id="progress"></div></div><div id="work"></div></div>'+exit
+   $('roomMembers').onclick=memberList
    if(s.phase==='review')review(s)
    else if(s.phase==='pending'){
     $('work').innerHTML=s.step===s.steps?
@@ -135,6 +122,9 @@ function display(data){
   if(s.total){
    $('time').textContent='全房 '+s.count+'/'+s.total+' 棒'+(s.phase==='pending'?'':' · '+s.left+' 秒')
    $('progress').style.width=100*s.count/s.total+'%'
+  }else if(s.phase==='review'&&s.visible<s.chain.length){
+   $('time').textContent='回放中'
+   $('progress').style.width=100*(s.visible-1)/s.steps+'%'
   }else{
   $('time').textContent=s.phase==='done'?s.players.length+' 人':s.count+'/'+s.players.length+' 已提交 · '+s.left+' 秒'
   $('progress').style.width=(s.phase==='done'?100:100*s.count/s.players.length)+'%'

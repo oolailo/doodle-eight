@@ -41,6 +41,7 @@ async function refresh(){
 }
 function showLobby(){
  $('relaySettings')?.close()
+ $('memberDialog')?.close()
  generation++;current=null
  sessionStorage.removeItem('relay.room')
  $('play').replaceChildren()
@@ -97,15 +98,66 @@ function openRelay(user){
  if(code&&user.rooms.some(r=>r.game==='relay'&&r.code===code))return act('join',{code})
  showLobby()
 }
+function relaySeats(s,waiting){
+ return '<div class="seats">'+faces.map((_,seat)=>{
+  const i=s.players.findIndex(p=>p.seat===seat),p=s.players[i]
+  if(!waiting&&!p)return ''
+  const status=p?(!p.online?'离线':i===s.hostIndex?'房主':waiting?(p.ready?'已准备':'未准备'):'在线'):'空位'
+  return '<button class="seat '+(p?'active':'')+(i===s.me?' mine':'')+'" data-seat="'+seat+'" data-peer="'+(p?p.id:'')+'" '+
+   (i===s.me||(!p&&s.swap)?'disabled':'')+'><small>'+(seat+1)+' 号</small><span>'+(p?faces[p.face]:'＋')+'</span>'+
+   (p?esc(p.nick):'')+'<small>'+status+'</small></button>'
+ }).join('')+'</div>'
+}
+function memberDialog(){
+ $('memberDialog')?.remove()
+ const dlg=document.createElement('dialog')
+ dlg.id='memberDialog'
+ dlg.onclose=()=>dlg.remove()
+ document.body.append(dlg)
+ return dlg
+}
+function memberList(){
+ const dlg=memberDialog()
+ dlg.innerHTML='<div class="row"><b>房间玩家</b><button>关闭</button></div>'+relaySeats(current,false)
+ dlg.querySelector('button').onclick=()=>dlg.close()
+ dlg.querySelector('.seats').onclick=chooseSeat
+ dlg.showModal()
+}
+function chooseSeat(e){
+ const b=e.target.closest('[data-seat]')
+ if(!b||!current)return
+ const seat=+b.dataset.seat,p=current.players.find(u=>u.seat===seat)
+ if(b.dataset.peer!==(p?p.id:''))return
+ if(!p)return act('move',{seat})
+ const dlg=memberDialog(),code=current.code
+ dlg.innerHTML='<h2>'+faces[p.face]+' '+esc(p.nick)+'</h2><p>'+ (seat+1)+' 号座位</p><div class="row">'+
+  '<button id="relayFriend" class="gold">添加好友</button>'+
+  (current.phase==='wait'&&!current.swap&&p.online?'<button id="relayMove">申请换座</button>':'')+
+  '<button id="closeMember">关闭</button></div><p role="status"></p>'
+ $('closeMember').onclick=()=>dlg.close()
+ if($('relayMove'))$('relayMove').onclick=()=>{dlg.close();act('move',{seat,target:p.id})}
+ $('relayFriend').onclick=async e=>{
+  const button=e.currentTarget,status=dlg.querySelector('[role=status]')
+  button.disabled=true
+  try{
+   await friendRequest('addMember',{game:'relay',code,target:p.id,nickname:p.nick})
+   status.textContent='好友申请已发送，等待对方同意。'
+  }catch(error){status.textContent=error.message;button.disabled=false}
+ }
+ dlg.showModal()
+}
+function swapNotice(s){
+ const q=s.swap
+ if(!q)return ''
+ return '<div class="row swapNotice"><b>'+esc(q.nick)+(q.incoming?' 想和你换座':' · 等待对方同意')+'</b>'+
+  (q.incoming?'<button class="gold" id="acceptSeat">同意</button>':'')+
+  '<button id="cancelSeat">'+(q.incoming?'拒绝':'取消申请')+'</button></div>'
+}
 function waiting(s){
  const mine=s.players[s.me],ready=s.players.length>=3&&s.players.every((p,i)=>p.online&&(i===s.me||p.ready))
  return '<div class="hero"><h2>'+esc(s.title)+'</h2><div class="row"><b>房号 '+s.code+' · '+(s.public?'公共房':'私人房')+'</b><button id="invite">邀请好友</button></div></div>'+
- '<div class="box"><div class="row"><b>玩家 '+s.players.length+'/'+faces.length+'</b><small>至少 3 人开局</small></div><div class="seats">'+
- faces.map((x,i)=>{
-  const p=s.players[i]
-  return '<div class="seat '+(p?'active':'')+(i===s.me?' mine':'')+'"><span>'+(p?x:'＋')+'</span>'+
-   (p?esc(p.nick)+'<small>'+(!p.online?'离线':i===s.hostIndex?'房主':p.ready?'已准备':'未准备')+'</small>':'空位')+'</div>'
- }).join('')+'</div>'+roomSummary(s)+
+ '<div class="box"><div class="row"><b>玩家 '+s.players.length+'/'+faces.length+'</b><small>至少 3 人开局</small></div><small>点空位移动，点玩家换座或加好友。按座号顺序接龙。</small>'+
+ swapNotice(s)+relaySeats(s,true)+roomSummary(s)+
  '<button id="start" class="primary" '+(s.host&&!ready?'disabled':'')+'>'+(s.host?ready?'开始接龙':'等待玩家准备':mine.ready?'取消准备':'准备')+'</button></div>'
 }
 function turn(s){

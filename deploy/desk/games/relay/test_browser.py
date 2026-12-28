@@ -20,13 +20,19 @@ setTimeout(()=>{
  function fits(){check(document.documentElement.scrollWidth<=innerWidth+1,'overflow '+innerWidth+' '+document.documentElement.scrollWidth)}
  check(profile?.nickname==='画家'&&!$('playerLobby').hidden,'login')
  fits()
- const base={code:'123456',title:'画家的接龙',players:['甲','乙','丙','丁'].map(nick=>({nick,online:true,ready:true})),
+ const base={code:'123456',title:'画家的接龙',players:['甲','乙','丙','丁'].map((nick,i)=>({nick,id:'p'+i,seat:i,face:3-i,online:true,ready:true})),
    draw:90,guess:30,difficulty:50,cats:['成语','自然','动物'],available:['成语','自然','动物'],times:{draw:[60,90,120],guess:[15,30,60]},
    host:true,hostIndex:0,me:0,steps:4,count:0,left:90,step:0,index:0}
  const stage=(phase,data)=>display({...base,phase,stamp:phase,...data})
- stage('wait',{players:Array.from({length:12},(_,i)=>({nick:'玩家'+i,online:true,ready:true}))})
+ stage('wait',{players:Array.from({length:12},(_,i)=>({nick:'玩家'+i,seat:i,face:i,id:'p'+i,online:true,ready:true}))})
  check(document.querySelectorAll('.seat.active').length===12,'full room');fits()
  stage('wait',{});check(!$('start').disabled,'start');fits()
+ document.querySelector('[data-seat="1"]').click()
+ check($('relayFriend')&&$('relayMove')&&$('memberDialog').textContent.includes('乙'),'member actions')
+ $('closeMember').click()
+ stage('wait',{swap:{id:'test',incoming:true,nick:'乙'}})
+ check($('acceptSeat')&&$('cancelSeat'),'swap reply')
+ stage('wait',{});check(!$('acceptSeat'),'swap expired')
  $('editRelay').click()
  const modal=$('relaySettings'),form=modal.querySelector('form')
  check(modal.open&&modal.scrollWidth<=modal.clientWidth+1,'settings layout')
@@ -43,6 +49,10 @@ setTimeout(()=>{
  stage('wait',{...settings,host:false})
  check(!$('editRelay')&&$('play').textContent.includes('120 秒'),'member preview')
  stage('draw',{prompt:'长颈鹿'});fits()
+ $('roomMembers').click()
+ $('memberDialog').querySelector('[data-seat="1"]').click()
+ check($('relayFriend')&&!$('relayMove'),'in game friend')
+ $('closeMember').click()
  const c=$('board')
  c.setPointerCapture=()=>{}
  const pos=c.getBoundingClientRect()
@@ -76,19 +86,24 @@ setTimeout(()=>{
  $('guessForm').requestSubmit()
  check(calls.pop()==='鹿','guess')
  const chain=[{value:'长颈鹿'},{by:0,value:ink},{by:1,value:'鹿'},{by:2,value:ink},{by:3,value:'梅花鹿'}]
- for(let visible=1;visible<=5;visible++){stage('review',{chain,visible});fits()}
+ for(let visible=1;visible<=5;visible++){
+  stage('review',{chain,visible,left:15+3*(5-visible)});fits()
+  check(visible<5?$('time').textContent==='回放中':$('time').textContent.includes('15 秒'),'review timer')
+ }
  const verdict=document.querySelector('.vote')
  check(verdict.querySelectorAll('button').length===2&&verdict.textContent.includes('原题「长颈鹿」 → 最终结果「梅花鹿」'),'one verdict')
  verdict.querySelectorAll('button')[1].click();check(calls.pop()===-1,'vote')
  stage('review',{stamp:'empty',chain:[...chain.slice(0,-1),{by:3,value:null}],visible:5})
- check(!$('work').querySelector('button'),'skip missing answer')
- const galleryData={chains:[chain],results:[[4,0]]}
- stage('best',galleryData);fits()
+ const empty=document.querySelector('.vote')
+ check(empty.textContent.includes('最终结果「无」')&&empty.querySelectorAll('button').length===2,'empty verdict')
+ empty.querySelector('button').click();check(calls.pop()===1,'empty vote')
+ const galleryData={works:[1,3].map(i=>({...chain[i],key:'0-'+i,title:chain[i-1].value})),result:[4,0],original:'长颈鹿',left:15}
+ stage('best',galleryData);fits();check($('time').textContent.includes('15 秒'),'like timer')
  $('artList').children[1].click()
  $('previewArt').querySelector('.gold').click()
  check(calls.pop()==='0-3','best vote')
- stage('done',{...galleryData,winners:['0-3'],votes:{'0-3':3}})
- fits();check($('piece0-3'),'winner')
+ stage('done',{works:[{...galleryData.works[1],likes:3}]})
+ fits();check($('piece0-3')&&$('artList').children.length===1&&!$('work').querySelector('details'),'winner')
  parent.postMessage({width:innerWidth,success:'relay-ok'},'*')
  }catch(e){parent.postMessage({failure:e.message},'*')}
 },100)

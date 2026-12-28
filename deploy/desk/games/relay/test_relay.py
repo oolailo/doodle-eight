@@ -33,6 +33,30 @@ def exercise(g,n):
   act(i,'join')
   act(i,'ready',ready=True)
  if n==12:rejects(act,12,'join')
+ seats=act(0)['players']
+ assert len({p['face'] for p in seats})==n and act(1)['players']==seats
+ if n<12:
+  assert act(0,'move',seat=11)['host']
+  assert act(0,'join')['players'][-1]['face']==seats[0]['face']
+  act(0,'move',seat=0)
+ member=g['game_modules']['relay']['member']
+ target=dict(code=code,target=seats[1]['id'],nickname=seats[1]['nick'])
+ assert member(target,None,'account0')=='account1'
+ rejects(member,target,None,'account1')
+ rejects(member,target,None,'account'+str(n))
+ rejects(act,0,'move',seat=1)
+ for a,b in [(0,1),(1,0)]:
+  swap=act(a,'move',seat=1,target=seats[b]['id'])['swap']
+  assert not swap['incoming'] and act(b)['swap']['incoming']
+  rejects(act,a,'accept',request=swap['id'])
+  rejects(act,2,'accept',request=swap['id'])
+  act(b,'accept',request=swap['id'])
+  assert act(0)['host'] and act(a)['players'][1]['face']==seats[a]['face']
+  assert member(target,None,'account0')=='account1'
+ assert act(0)['players']==seats
+ request=act(0,'move',seat=1,target=seats[1]['id'])['swap']['id']
+ act(1,'cancel',request=request)
+ assert 'swap' not in act(0)
  rejects(act,1,'start')
  initial=act(0)
  assert (initial['draw'],initial['guess'],initial['difficulty'])==(90,30,50)
@@ -49,6 +73,7 @@ def exercise(g,n):
  rejects(act,0,'settings',**config)
  assert g['relay_busy']()
  rejects(act,n,'join')
+ rejects(act,0,'move',seat=1,target=seats[1]['id'])
  prompts=[act(i)['prompt'] for i in range(n)]
  assert len(set(prompts))==n
  assert set(prompts)<={word for _,word in g['by_level'][level][category]}
@@ -97,18 +122,25 @@ def exercise(g,n):
   ballot=1
   rejects(submit,0,ballot)
   r['started']-=3*steps
-  assert act(0)['visible']==steps+1
+  r['deadline']-=3*steps
+  assert act(0)['visible']==steps+1 and act(0)['left']==15
   rejects(submit,0,[1,1])
   rejects(submit,0,0)
   for i in range(n):submit(i,ballot if i<(n//2 if c==1 else n-1) else -1)
- assert act(0)['phase']=='best'
- rejects(submit,0,'0-1')
- for i in range(n):submit(i,'0-1' if i%2 else '1-1' if n%2==0 or i==0 else 'skip')
+  gallery=act(0)
+  assert gallery['phase']=='best' and gallery['left']==15 and gallery['index']==c
+  assert len(gallery['works'])==steps//2 and 'chains' not in gallery
+  key=f'{c}-1'
+  rejects(submit,c,key)
+  rejects(submit,c,f'{(c+1)%n}-1')
+  for i in range(n):
+   submit(i,key if i!=c and c<(2 if n%2==0 else 1) else 'skip')
  done=act(0)
- assert done['phase']=='done' and '0-1' in done['winners'] and done['results'][0]==[n-1,1]
- if n%2==0:
-  assert set(done['winners'])=={'0-1','1-1'}
-  assert done['results'][1]==[n//2,n//2]
+ assert done['phase']=='done' and len(done['works'])==1 and 'chains' not in done
+ assert done['works'][0]['likes']==n-1 and r['results'][0]==[n-1,1]
+ assert done['works'][0]['key'] in (['0-1','1-1'] if n%2==0 else ['0-1'])
+ assert len(r['winners'])==1
+ if n%2==0:assert r['results'][1]==[n//2,n//2]
  assert act(0,'again')['phase']=='wait'
  assert config.items()<=act(0).items()
  g['sync_categories']({'category_off':{'relay':[category]}})
@@ -146,16 +178,19 @@ def exercise(g,n):
  for c in range(n):
   assert r['index']==c
   if not r['chains'][c][-1]['value']:
-   assert abs(r['deadline']-r['started']-3*steps)<0.001
-   g['relay_advance'](r,r['deadline'])
-   assert r['results'][c]==[0,0]
+   assert abs(r['deadline']-r['started']-3*steps-15)<0.001
+   r['started']-=3*steps
+   for i in range(n):submit(i,1 if i==0 else -1)
+   assert r['results'][c]==[1,n-1]
   else:
    r['deadline']=0
    act(0)
- assert r['phase']=='best'
- r['deadline']=0
+  if r['phase']=='best':
+   assert r['deadline']-r['started']==15
+   r['deadline']=0
+   act(0)
  view=act(0)
- assert view['phase']=='done' and not view['winners'] and view['results'][0]==[0,0]
+ assert view['phase']=='done' and not view['works'] and r['results'][-1]==[1,n-1]
  del g['relay_rooms'][code]
 
 def test_relay():

@@ -3,6 +3,57 @@ relay_rooms={}
 RELAY_LIMIT=12
 RELAY_TIMES={'draw':[30,60,90,120,180,300],'guess':[10,15,20,30,45,60,90,120]}
 
+def relay_order(r):
+ # Keep arrival order for host succession; only the relay follows seat order.
+ return sorted(r['people'],key=lambda u:r['people'][u]['seat'])
+
+def relay_seat(people,nick,now):
+ free=set(range(RELAY_LIMIT))-{p['seat'] for p in people.values()}
+ faces=set(range(RELAY_LIMIT))-{p['face'] for p in people.values()}
+ return dict(nick=nick,seen=now,ready=False,invites={},seat=min(free),
+             face=secrets.choice(sorted(faces)),id=secrets.token_hex(8))
+
+def relay_member(d,token,name):
+ room=relay_rooms.get(d.get('code'))
+ require(room and name in room['people'] and not room['people'][name].get('away'),'请先进入房间')
+ peer=next((u for u,p in room['people'].items() if p['id']==d.get('target') and p['nick']==d.get('nickname')),None)
+ require(peer and peer!=name,'成员已变化，请重新选择')
+ return peer
+
+def relay_swap(people,user,now):
+ p=people[user]
+ swap=p.get('swap')
+ if not swap:return None
+ peer=people.get(swap['peer'])
+ if swap['expires']<=now or not peer or peer.get('swap',{}).get('id')!=swap['id']:
+  p.pop('swap',None)
+  return None
+ return swap
+
+def relay_move(people,user,d,now):
+ me=people[user]
+ swap=relay_swap(people,user,now)
+ if d['a']=='move':
+  seat=d.get('seat')
+  require(type(seat)==int and 0<=seat<RELAY_LIMIT and seat!=me['seat'] and not swap,'座位无效或正在换座')
+  other=next((u for u,p in people.items() if p['seat']==seat),None)
+  peer=people.get(other)
+  require(d.get('target')==(peer['id'] if peer else None),'座位已变化，请重新选择')
+  if not peer:
+   me['seat']=seat
+   return
+  require(now-peer['seen']<15 and not relay_swap(people,other,now),'对方忙碌或离线')
+  request=dict(id=secrets.token_hex(8),expires=now+20)
+  me['swap']=dict(request,peer=other,incoming=False)
+  peer['swap']=dict(request,peer=user,incoming=True)
+ else:
+  require(swap and swap['id']==d.get('request'),'换座请求已失效')
+  peer=people[swap['peer']]
+  if d['a']=='accept':
+   require(swap['incoming'] and now-peer['seen']<15,'无法接受该请求')
+   me['seat'],peer['seat']=peer['seat'],me['seat']
+  del me['swap'],peer['swap']
+
 def relay_settings(r,d):
  for field,choices in RELAY_TIMES.items():
   require(type(d.get(field)) is int and d[field] in choices,'请选择有效的画图和猜词时间')
@@ -67,11 +118,14 @@ def relay_invite(req,d,friends,now):
 
 def relay_phase(r,phase,now):
  r.update(phase=phase,answers={},stamp=secrets.token_hex(8),started=now)
- duration={'best':45}
- if phase=='review':
-  final=r['chains'][r['index']][-1]['value']
-  duration['review']=3*r['steps']+(38 if final else 0)
- r['deadline']=now+duration.get(phase,0)
+ # Playback precedes the full 15-second verdict window.
+ r['deadline']=now+({'review':3*r['steps']+15,'best':15}.get(phase,0))
+
+def relay_works(r):
+ c=r['index']
+ chain=r['chains'][c]
+ return [dict(key=f'{c}-{i}',by=chain[i]['by'],value=chain[i]['value'],title=chain[i-1]['value'])
+         for i in range(1,len(chain),2) if chain[i]['value']]
 
 def relay_art(value):
  # Same drawing commands as draw, scaled to an 800 x 480 board.
@@ -96,11 +150,12 @@ def relay_art(value):
 
 def relay_record(r):
  rows=[]
- for index,user in enumerate(r['people']):
+ for index,user in enumerate(relay_order(r)):
   art=guesses=correct=yes=no=likes=best=0
   for c,chain in enumerate(r['chains']):
    for i,item in enumerate(chain[1:],1):
-    if item['by']!=index or not item['value']:continue
+    if item['by']!=index:continue
+    if not item['value'] and i!=len(chain)-1:continue
     if i%2:
      key=str(c)+'-'+str(i)
      art+=1
@@ -149,23 +204,30 @@ def relay_advance(r,now):
  n=len(people)
  if len(answers)<n and now<r['deadline']:return
  if phase=='review':
-  chain=r['chains'][r['index']]
-  r['results'].append([sum(v==vote for v in answers.values()) for vote in (1,-1)] if chain[-1]['value'] else [0,0])
-  r['index']+=1
-  if r['index']<n:relay_phase(r,'review',now)
-  else:relay_phase(r,'best',now)
+  r['results'].append([sum(v==vote for v in answers.values()) for vote in (1,-1)])
+  works=relay_works(r)
+  if works:
+   r['works']=works
+   relay_phase(r,'best',now)
+   return
  elif phase=='best':
-  votes=collections.Counter(v for v in answers.values() if v!='skip')
-  r['winners']=[k for k,v in votes.items() if v==max(votes.values())]
-  r['votes']=dict(votes)
-  relay_record(r)
-  relay_phase(r,'done',now)
+  r['votes'].update(v for v in answers.values() if v!='skip')
+ if r['index']+1<n:
+  r['index']+=1
+  relay_phase(r,'review',now)
+  return
+ votes=r['votes']
+ top=max(votes.values(),default=0)
+ tied=[key for key,count in votes.items() if count==top]
+ r['winners']=[secrets.choice(tied)] if tied else []
+ relay_record(r)
+ relay_phase(r,'done',now)
 
 def relay_submit(r,user,d,now):
  phase=r['phase']
  value=d.get('value')
  if phase=='play':
-  i=list(r['people']).index(user)
+  i=relay_order(r).index(user)
   task=r['tasks'][i]
   require(task['deadline'] is not None and d.get('stamp')==task['stamp'],'本棒已结束或已提交')
   if task['phase']=='draw':value=relay_art(value)
@@ -177,24 +239,28 @@ def relay_submit(r,user,d,now):
  require(d.get('stamp')==r['stamp'] and user not in r['answers'],'本轮已结束或已提交')
  if phase=='review':
   require(now-r['started']>=3*r['steps'],'请看完本条接龙')
-  final=r['chains'][r['index']][-1]['value']
-  require(final and type(value) is int and value in (1,-1),'请判断最终结果对错')
+  require(type(value) is int and value in (1,-1),'请判断最终结果对错')
  elif phase=='best':
-  eligible={str(c)+'-'+str(i) for c,chain in enumerate(r['chains']) for i in range(1,len(chain),2)
-            if chain[i]['value'] and chain[i]['by']!=list(r['people']).index(user)}
-  require(value=='skip' or value in eligible,'请选择其他玩家的画作')
+  me=relay_order(r).index(user)
+  eligible={art['key'] for art in r['works'] if art['by']!=me}
+  require(isinstance(value,str) and (value=='skip' or value in eligible),'请选择本题其他玩家的画作')
  else:raise ValueError('当前不能提交')
  r['answers'][user]=value
  relay_advance(r,now)
 
 def relay_view(code,r,user,d,now):
  people=r['people']
- me=list(people).index(user)
+ order=relay_order(r)
+ me=order.index(user)
  phase=r['phase']
  host=relay_host(r,now)
- state=dict(code=code,title=r['title'],public=r['public'],phase=phase,me=me,host=host==user,hostIndex=list(people).index(host),
-            players=[dict(nick=p['nick'],online=now-p['seen']<15,ready=p['ready']) for p in people.values()])
+ state=dict(code=code,title=r['title'],public=r['public'],phase=phase,me=me,host=host==user,hostIndex=order.index(host),
+            players=[dict(nick=p['nick'],online=now-p['seen']<15,ready=p['ready'],seat=p['seat'],face=p['face'],id=p['id'])
+                     for p in (people[u] for u in order)])
  if phase=='wait':
+  swap=relay_swap(people,user,now)
+  if swap:
+   state['swap']=dict(id=swap['id'],incoming=swap['incoming'],nick=people[swap['peer']]['nick'])
   available=relay_categories()
   state.update(draw=r['draw'],guess=r['guess'],difficulty=r['difficulty'],times=RELAY_TIMES,
                available=available,cats=[c for c in available if r['cats'] is None or c in r['cats']])
@@ -224,9 +290,15 @@ def relay_view(code,r,user,d,now):
  if d.get('known')==r['stamp']:return state
  if phase=='review':
   state['chain']=r['chains'][r['index']]
+ elif phase=='best':
+  state.update(works=r['works'],result=r['results'][-1],original=r['chains'][r['index']][0]['value'])
  else:
-  state.update(chains=r['chains'],results=r['results'])
-  if phase=='done':state.update(winners=r['winners'],votes=r['votes'])
+  state['works']=[]
+  if r['winners']:
+   key=r['winners'][0]
+   c,i=map(int,key.split('-'))
+   chain=r['chains'][c]
+   state['works']=[dict(key=key,by=chain[i]['by'],value=chain[i]['value'],title=chain[i-1]['value'],likes=r['votes'][key])]
  return state
 
 def relay_game(req,d):
@@ -247,7 +319,7 @@ def relay_game(req,d):
  people=r['people']
  if action in ('create','join') and user not in people:
   require(r['phase']=='wait' and len(people)<RELAY_LIMIT,'游戏已开始或房间已满')
-  people[user]=dict(nick=nicknames[user],seen=now,ready=False,invites={})
+  people[user]=relay_seat(people,nicknames[user],now)
  require(user in people,'座位已失效')
  people[user]['away']=False
  people[user]['seen']=r['last']=now
@@ -257,7 +329,10 @@ def relay_game(req,d):
   if r['phase']=='wait':del people[user]
   else:people[user].update(seen=now-100,away=True)
   return {}
- if action=='settings':
+ if action in ('move','accept','cancel'):
+  require(r['phase']=='wait','开局后不能换座')
+  relay_move(people,user,d,now)
+ elif action=='settings':
   require(host and r['phase']=='wait','只有房主可以在开局前修改设置')
   relay_settings(r,d)
  elif action=='ready':
@@ -268,8 +343,9 @@ def relay_game(req,d):
   require(all(now-p['seen']<15 and (u==user or p['ready']) for u,p in people.items()),'请等待所有玩家上线并准备')
   n=len(people)
   words=sample_words(n,r['cats'],r['difficulty'])
+  for p in people.values():p.pop('swap',None)
   r['hint_categories']=r['cats'] or relay_categories()
-  r.update(chains=[[dict(value=w)] for w in words],steps=n-n%2,step=0,index=0,results=[])
+  r.update(chains=[[dict(value=w)] for w in words],steps=n-n%2,step=0,index=0,results=[],votes=collections.Counter(),works=[],winners=[])
   r.update(phase='play',answers={},tasks=[dict(step=0,deadline=None) for _ in people])
   relay_dispatch(r,now)
  elif action=='submit':relay_submit(r,user,d,now)
