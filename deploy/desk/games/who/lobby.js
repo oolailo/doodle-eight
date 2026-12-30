@@ -8,6 +8,9 @@ function friendContext(){
  }}
 }
 async function api(a,data={}){
+ if(current?.phase==='play'&&data.known===current.deal&&current.flipRev){
+  data={...data,flipRev:current.flipRev,flips:current.flips}
+ }
  const r=await (await fetch('/game',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({game:'who',a,...data}),signal:AbortSignal.timeout(9000)})).json()
  if(r.error){

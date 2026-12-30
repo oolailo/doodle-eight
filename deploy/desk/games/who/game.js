@@ -9,10 +9,28 @@ function whoPic(icon){
 }
 let session=null,state=null,failures=0,choosing=false
 window.addEventListener('pagehide',()=>stopVoice())
+function whoRanking(s,deck){
+ const rows=s.ranking.map(p=>{
+  const [art,name]=deck[p.card]
+  const medal=['🥇','🥈','🥉'][p.place-1]
+  return `<tr class="${p.id===s.me?'myRank':''}">
+   <td aria-label="第${p.place}名">${medal||p.place}</td>
+   <td>${esc(p.nick)}${p.id===s.me?'（我）':''}<small>${p.points?'猜对':p.guessed?'猜错':'未猜'}</small></td>
+   <td><div>${art}</div>${name}</td><td><b>+${p.points}</b></td><td>${p.score}</td></tr>`
+ }).join('')
+ return `<section class="whoRanking"><h2>🏆 本局排行榜</h2>
+  <p>${s.round} 轮 · ${s.ranking.length} 位玩家 · 同分并列</p>
+  <table><thead><tr><th>名次</th><th>玩家</th><th>身份揭晓</th><th>本局</th><th>累计</th></tr></thead>
+  <tbody>${rows}</tbody></table></section>`
+}
 function display(s){
  if(current?.stamp!==s.stamp)choosing=false
  if(session&&session.key!==s.me)stopVoice()
  if(s.deal&&!s.board&&current?.deal===s.deal)s.board=current.board
+ if(s.phase==='play'&&current?.deal===s.deal&&current.flipRev>(s.flipRev||0)){
+  s.flips=current.flips
+  s.flipRev=current.flipRev
+ }
  current=s
  session={key:s.me,code:s.code}
  const me=s.players.find(p=>p.id===s.me), active=s.players.find(p=>p.id===s.turn)
@@ -45,27 +63,50 @@ function display(s){
    ${selected.length>1&&selected.length<s.decks.length?'<p>'+selected.map(esc).join(' · ')+'</p>':''}
    <small>共 ${total} 张 · 本局最多 ${Math.min(32,total)} 张 · 每人 60 秒</small></div>`
  }else html+='<small>'+summary+'</small>'
- if(!wait&&!play)html+='<h2>身份揭晓</h2>'
- if(!wait)html+='<div class="people">'+people+'</div>'
+ if(s.phase==='done')html+=whoRanking(s,deck)
+ if(play)html+='<div class="people">'+people+'</div>'
  if(wait){
   const can=s.decks.length>0&&s.players.length>=2&&s.players.every(p=>p===me||p.ready&&p.online)
   html+=`<div class="row"><button data-act="leave">离开房间</button><button class="gold" data-act="${s.host?'start':'ready'}" ${s.host&&!can?'disabled':''}>${s.host?(can?'开始游戏':'等待玩家准备'):me.ready?'取消准备':'准备'}</button></div>`
  }else if(play){
   html+=`<div class="turn"><div class="row"><b>第 ${s.round} 轮 · ${mine?'轮到我':esc(active.nick)}提问</b><b id="seconds">${s.left}s</b></div>
    <div class="row"><small>${choosing?'仅一次 · 点牌即提交':mine?'可多轮提问 · 仅猜一次':me.guessed?'本局已猜过 · 请帮忙回答':'请用语音回答是或否'}</small>${mine?'<button data-act="pass">跳过</button><button class="gold" data-act="choose">'+(choosing?'取消猜题':'猜题')+'</button>':''}</div></div>
-   <div class="row"><small>${esc(s.notice)}</small><small>剩 ${deck.length-s.flips.length} / ${deck.length} 张</small></div>
+   <div class="row"><small>${esc(s.notice)}</small><small id="remaining">剩 ${deck.length-s.flips.length} / ${deck.length} 张</small></div>
    <div class="cards classic ${deck.length===10?'short':''} ${choosing?'choosing':''}">${deck.map(([pic,name],i)=>s.flips.includes(i)?
     `<button class="back" data-card="${i}" aria-label="恢复第${i+1}张" ${choosing?'disabled':''}>✦</button>`:
     `<button data-card="${i}"><span>${pic}</span>${name}</button>`).join('')}</div>`
  }else if(s.host)html+='<button class="primary" data-act="again">再来一局</button>'
  $('play').innerHTML=wait?html:html+'<div class="row foot"><button data-act="leave">离开房间</button>' + '</div>'
 }
+let flipTimer
+function toggleLocalCard(button,i){
+ const s=current
+ const flipped=new Set(s.flips)
+ const restore=flipped.delete(i)
+ if(!restore)flipped.add(i)
+ s.flips=[...flipped].sort((a,b)=>a-b)
+ s.flipRev=(s.flipRev||0)+1
+ button.classList.toggle('back',!restore)
+ if(restore){
+  const [name,img]=s.board[i]
+  button.removeAttribute('aria-label')
+  button.innerHTML=`<span>${whoPic(img)}</span>${esc(name)}`
+ }else{
+  button.setAttribute('aria-label','恢复第'+(i+1)+'张')
+  button.textContent='✦'
+ }
+ $('remaining').textContent=`剩 ${s.board.length-flipped.size} / ${s.board.length} 张`
+ $('play').dataset.last=JSON.stringify({...s,left:0,board:null,choosing})
+ clearTimeout(flipTimer)
+ flipTimer=setTimeout(poll,120)
+}
 $('play').onclick=e=>{
  const b=e.target.closest('button')
  if(!b||pending)return
  const {card,act:a}=b.dataset
  if(a==='settings')return openPacks()
- if(card!=null)return act(choosing?'guess':'flip',{value:+card,deal:current.deal})
+ if(card!=null&&!choosing)return toggleLocalCard(b,+card)
+ if(card!=null)return act('guess',{value:+card,deal:current.deal})
  if(a==='choose'){choosing=!choosing;return display(current)}
  if(a==='leave'&&current.phase==='play'&&!confirm('暂离后计时继续，可从大厅返回。'))return
  if(a)act(a)

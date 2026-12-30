@@ -50,6 +50,11 @@ def exercise(g,n):
  assert act(0,'join')['flips']==[cards[0]]
  reject(0,'guess',stamp=s['stamp'],value=cards[0])
  act(0,'flip',deal=s['deal'],value=cards[0])
+ assert act(0,known=s['deal'],flipRev=4,flips=[0,1])['flips']==[0,1]
+ assert act(0,known=s['deal'],flipRev=3,flips=[])['flips']==[0,1]
+ assert act(1)['flips']==[]
+ reject(0,known=s['deal'],flipRev=5,flips=[32])
+ assert act(0,known=s['deal'],flipRev=5,flips=[])['flips']==[]
  reject(1,'guess',stamp=s['stamp'],value=cards[1])
  # Passing and timing out preserve the one guess, even across multiple rounds.
  for i in range(n):act(i,'pass',stamp=act(i)['stamp'])
@@ -67,6 +72,10 @@ def exercise(g,n):
  for i in range(1,n):
   end=act(i,'guess',stamp=act(i)['stamp'],value=cards[i])
  assert end['phase']=='done' and [p['score'] for p in end['players']]==[0]+[n]*(n-1)
+ assert [p['place'] for p in end['ranking']]==[1]*(n-1)+[n]
+ assert [p['points'] for p in end['ranking']]==[n]*(n-1)+[0]
+ assert act(1)['ranking']==end['ranking']
+ assert 'ranking' not in s
  assert act(0,'again')['phase']=='wait'
  for i in range(1,n):act(i,'ready')
  assert not any(p['guessed'] for p in act(0,'start')['players'])
@@ -74,6 +83,8 @@ def exercise(g,n):
   wrong=(r['people']['user'+str(i)]['card']+1)%32
   end=act(i,'guess',stamp=act(i)['stamp'],value=wrong)
  assert end['phase']=='done' and all(p['guessed'] and not p['solved'] for p in end['players'])
+ assert all(p['place']==1 and p['points']==0 for p in end['ranking'])
+ assert sum(p['score'] for p in end['ranking'])==n*(n-1)
  for name,size in [('测试2',10),('测试3',32),('测试4',32),('测试5',32),('测试6',32),('测试7',32),('测试8',32),('测试9',32)]:
   act(0,'again')
   act(0,'deck',value=name)
@@ -85,7 +96,10 @@ def exercise(g,n):
   assert all(0<=p['card']<size for p in r['people'].values())
   reject(0,'flip',deal=s['deal'],value=size)
   reject(0,'guess',stamp=s['stamp'],value=size)
-  assert act(0,'end',stamp=s['stamp'])['board']==s['board']
+  result=act(0,'end',stamp=s['stamp'])
+  assert result['board']==s['board'] and all(not p['guessed'] for p in result['ranking'])
+ act(1,'leave')
+ assert act(0)['ranking']==result['ranking']
  del g['who_rooms'][code]
 
 def exercise_voice(g,clients,code,s):
