@@ -24,6 +24,16 @@ def exercise(g,n):
  for i in range(1,n):
   act(i,'join')
   act(i,'ready')
+ reject(0,'deck',value=[])
+ reject(0,'deck',value=['测试1','不存在'])
+ reject(1,'deck',value=['测试1','测试2'])
+ assert act(0,'deck',value=['测试1'])['players'][1]['ready']
+ if n==2:
+  state=act(0,'deck',value=['测试1','测试2'])
+  assert not state['players'][1]['ready'] and act(1)['selected']==['测试1','测试2']
+  assert len(act(0,'deck',value=g['who_decks'])['selected'])==25
+  act(0,'deck',value=['测试1'])
+  act(1,'ready')
  reject(1,'start')
  reject(1,'deck',value='测试0')
  if n==8:reject(n,'join')
@@ -109,6 +119,9 @@ def exercise_catalog(g):
  assert not g['who_decks']
  chunk(dict(rev=1,index=1,last=True,rows=rows[150:]))
  assert len(g['who_decks'])==25 and sum(g['who_sizes'].values())==3000
+ import random
+ mixed=g['who_deal'](['测试2','测试1'],random.Random(1))
+ assert len(mixed)==32 and {name[:3] for name,img in mixed}=={'模拟2','模拟1'}
  print('PASS database catalogue, 3000 cards and atomic sync')
 
 def test_game():

@@ -28,16 +28,28 @@ function display(s){
   const face=p.card==null?(wait?faces[p.seat]:'❓'):deck[p.card].join(' ')
   return `<div class="person ${p===active?'active':''}"><strong>${face}</strong><span>${p===me?'我':esc(p.nick)}${p.voice?' 🎧':''}</span><small>${!p.online?'离线':wait?(p.ready?'已准备':'在座'):p.solved?'已猜中 · ':p.guessed?'已猜错 · ':''} ${p.score}分</small></div>`
  }).join('')
- let html=`<div class="row"><b>${esc(s.title)} · ${s.code}</b><small>${s.players.length}/8 人 · ${esc(s.decks[s.deck]||"暂无可用题库")}</small></div>`
+ const selected=s.selected||s.decks.slice(s.deck,s.deck+1)
+ const summary=selected.length===0?'暂无可用题库':selected.length===1?esc(selected[0]):selected.length===s.decks.length?'全部题库':selected.length+' 类题库'
+ if($('packDialog').open&&(!wait||!s.host||current.code!==packCode))$('packDialog').close()
+ let html=`<div class="row roomTitle"><b>${esc(s.title)}</b><small>房号 ${s.code}</small></div>`
  if(wait){
-  const counts=s.decks.map((n,i)=>s.sizes[n])
-  html+=`<h2>选择题库 <small>${counts.length} 类 · ${counts.reduce((a,b)=>a+b,0)} 张</small></h2><div class="packs">${s.decks.map((n,i)=>`<button data-pack="${i}" class="${i===s.deck?'gold':''}" ${s.host?'':'disabled'}>${esc(n)}<small>${counts[i]} 张</small></button>`).join('')}</div><p>本局 ${Math.min(32,counts[s.deck]||0)} 张 · 每人 60 秒 · 开麦后轮流提问</p>`
- }
+  const total=selected.reduce((sum,n)=>sum+s.sizes[n],0)
+  const seats=Array.from({length:8},(_,i)=>{
+   const p=s.players.find(p=>p.seat===i)
+   if(!p)return '<button class="spot empty" onclick="showFriends()">＋<small>邀请好友</small></button>'
+   return `<div class="spot ${p===me?'self':''}"><strong>${faces[i]}</strong><b>${esc(p.nick)}${p===me?' (我)':''}</b><small>${!p.online?'离线':p.id===s.owner?'👑 房主':p.ready?'✓ 已准备':'未准备'}${p.voice?' 🎧':''}</small></div>`
+  }).join('')
+  html+=`<div class="row"><b>房间玩家 · ${s.players.length}/8</b><button onclick="showFriends()">邀请好友</button></div>
+   <div class="spots">${seats}</div>
+   <div class="whoBank"><div class="row"><b>${summary}</b>${s.host?'<button data-act="settings">⚙ 房间设置</button>':'<small>房主设置</small>'}</div>
+   ${selected.length>1&&selected.length<s.decks.length?'<p>'+selected.map(esc).join(' · ')+'</p>':''}
+   <small>共 ${total} 张 · 本局最多 ${Math.min(32,total)} 张 · 每人 60 秒</small></div>`
+ }else html+='<small>'+summary+'</small>'
  if(!wait&&!play)html+='<h2>身份揭晓</h2>'
- html+='<div class="people">'+people+'</div>'
+ if(!wait)html+='<div class="people">'+people+'</div>'
  if(wait){
   const can=s.decks.length>0&&s.players.length>=2&&s.players.every(p=>p===me||p.ready&&p.online)
-  html+=`<div class="row"><button onclick="showFriends()">邀请好友</button><button class="gold" data-act="${s.host?'start':'ready'}" ${s.host&&!can?'disabled':''}>${s.host?(can?'开始游戏':'等待玩家准备'):me.ready?'取消准备':'准备'}</button></div>`
+  html+=`<div class="row"><button data-act="leave">离开房间</button><button class="gold" data-act="${s.host?'start':'ready'}" ${s.host&&!can?'disabled':''}>${s.host?(can?'开始游戏':'等待玩家准备'):me.ready?'取消准备':'准备'}</button></div>`
  }else if(play){
   html+=`<div class="turn"><div class="row"><b>第 ${s.round} 轮 · ${mine?'轮到我':esc(active.nick)}提问</b><b id="seconds">${s.left}s</b></div>
    <div class="row"><small>${choosing?'仅一次 · 点牌即提交':mine?'可多轮提问 · 仅猜一次':me.guessed?'本局已猜过 · 请帮忙回答':'请用语音回答是或否'}</small>${mine?'<button data-act="pass">跳过</button><button class="gold" data-act="choose">'+(choosing?'取消猜题':'猜题')+'</button>':''}</div></div>
@@ -46,13 +58,13 @@ function display(s){
     `<button class="back" data-card="${i}" aria-label="恢复第${i+1}张" ${choosing?'disabled':''}>✦</button>`:
     `<button data-card="${i}"><span>${pic}</span>${name}</button>`).join('')}</div>`
  }else if(s.host)html+='<button class="primary" data-act="again">再来一局</button>'
- $('play').innerHTML=html+'<div class="row foot"><button data-act="leave">离开房间</button>' + '</div>'
+ $('play').innerHTML=wait?html:html+'<div class="row foot"><button data-act="leave">离开房间</button>' + '</div>'
 }
 $('play').onclick=e=>{
  const b=e.target.closest('button')
  if(!b||pending)return
- const {pack,card,act:a}=b.dataset
- if(pack!=null)return act('deck',{value:current.decks[+pack]})
+ const {card,act:a}=b.dataset
+ if(a==='settings')return openPacks()
  if(card!=null)return act(choosing?'guess':'flip',{value:+card,deal:current.deal})
  if(a==='choose'){choosing=!choosing;return display(current)}
  if(a==='leave'&&current.phase==='play'&&!confirm('暂离后计时继续，可从大厅返回。'))return
@@ -64,4 +76,45 @@ $('finish').onclick=()=>{
   $('help').close()
   act('end')
  }
+}
+
+let packCode
+function openPacks(){
+ if(!current.host||current.phase!=='wait')return
+ packCode=current.code
+ const {decks,sizes}=current
+ const draft=new Set(current.selected||[decks[current.deck]])
+ const list=$('packList')
+ function refreshSelection(){
+  for(const button of list.children){
+   const checked=draft.has(decks[button.dataset.index])
+   button.classList.toggle('gold',checked)
+   button.setAttribute('aria-pressed',checked)
+  }
+  $('allPacks').textContent=draft.size===decks.length?'取消全选':'全选'
+  $('savePacks').disabled=!draft.size
+  $('packCount').textContent='已选 '+draft.size+' / '+decks.length+' 类 · '+[...draft].reduce((n,k)=>n+sizes[k],0)+' 张'
+ }
+ list.innerHTML=decks.map((n,i)=>`<button data-index="${i}">${esc(n)}<small>${sizes[n]} 张</small></button>`).join('')
+ list.scrollTop=0
+ list.onclick=e=>{
+  const button=e.target.closest('button')
+  if(!button)return
+  const name=decks[button.dataset.index]
+  if(draft.has(name))draft.delete(name)
+  else draft.add(name)
+  refreshSelection()
+ }
+ $('allPacks').onclick=()=>{
+  if(draft.size===decks.length)draft.clear()
+  else decks.forEach(n=>draft.add(n))
+  refreshSelection()
+ }
+ $('savePacks').onclick=()=>{
+  if(pending||!draft.size)return
+  $('packDialog').close()
+  act('deck',{value:decks.filter(n=>draft.has(n))})
+ }
+ refreshSelection()
+ $('packDialog').showModal()
 }

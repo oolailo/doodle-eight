@@ -64,3 +64,17 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
 @media(min-width:651px){.packs{grid-template-columns:repeat(5,minmax(0,1fr))}}
 
 img.art{object-fit:contain;border-radius:6px}.packs button{display:grid;align-content:center;min-height:56px;overflow-wrap:anywhere}
+.roomTitle{margin-bottom:14px;overflow-wrap:anywhere}
+.roomTitle b{font-size:19px;min-width:0;flex:1}
+.spots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.spot{display:grid;text-align:center;align-content:center;min-height:88px;padding:6px 2px;border:2px solid #252337;border-radius:14px;background:#fff;font-size:14px}
+.spot strong{font-size:26px}
+.spot b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spot.self{background:#fff1b4}
+.spot.empty{border:2px dashed #aaa4bc;background:#faf9ff;box-shadow:none;font-size:23px;color:#756b8c}
+.spot small{font-size:12px}
+.whoBank{background:#f5f1ff;border-radius:16px;padding:12px;margin:14px 0;overflow-wrap:anywhere}
+.whoBank>small{display:block;margin-top:8px}
+#packDialog{width:min(94vw,650px);max-height:90dvh;box-sizing:border-box;padding:16px}
+#packDialog button[aria-pressed=true] small:before{content:'✓ '}
+@media(max-width:480px){.spots{gap:5px}.spot{font-size:12px}.spot small{font-size:11px}#play{padding:10px}}

@@ -77,7 +77,7 @@ def who_game(req,d):
   require(len(who_rooms)<32 and sum(user in x['people'] for x in who_rooms.values())<3,'房间数量已达上限')
   code=str(100000+secrets.randbelow(900000))
   while code in who_rooms:code=str(100000+secrets.randbelow(900000))
-  who_rooms[code]=dict(title=nicknames[user]+'的房间',people={},last=now,phase='wait',deck=who_decks[0],
+  who_rooms[code]=dict(title=nicknames[user]+'的房间',people={},last=now,phase='wait',selected=who_decks[:1],
                        public=d.get('public') is True,stamp=secrets.token_hex(8))
  r=who_rooms.get(code)
  require(r,'房间已失效')
@@ -109,15 +109,20 @@ def who_game(req,d):
   else:
    require(host,'仅房主可操作')
    if a=='deck':
-    require(d.get('value') in who_decks,'请选择题库')
-    r['deck']=d['value']
-    for p in ps.values():p['ready']=False
+    values=d.get('value')
+    if isinstance(values,str):values=[values]
+    require(isinstance(values,list) and 0<len(values)<=len(who_decks) and
+            all(isinstance(v,str) and v in who_sizes for v in values),'请选择有效题库')
+    selected=[v for v in who_decks if v in values]
+    if selected!=r['selected']:
+     r['selected']=selected
+     for p in ps.values():p['ready']=False
    else:
     require(len(ps)>=2 and all(u==user or p['ready'] and now-p['seen']<15 for u,p in ps.items()),'请等待其他玩家准备')
     order=list(ps)
-    require(r['deck'] in who_sizes,'请重新选择题库')
+    require(r['selected'] and all(v in who_sizes for v in r['selected']),'请重新选择题库')
     rng=secrets.SystemRandom()
-    r['board']=who_deal(r['deck'],rng)
+    r['board']=who_deal(r['selected'],rng)
     r['pack_names']=list(who_decks)
     cards=rng.sample(range(len(r['board'])),len(order))
     for u,card in zip(order,cards):ps[u].update(card=card,guessed=False,solved=False,flips=set())
@@ -160,10 +165,14 @@ def who_game(req,d):
  players=[dict(seat=p['seat'],voice=('who:'+code,p['id']) in voice_peers,id=p['id'],nick=p['nick'],ready=p['ready'],online=now-p['seen']<15,score=p['score'],
                guessed=p.get('guessed',False),solved=p.get('solved',False),card=p['card'] if phase=='done' or phase=='play' and u!=user else None)
           for u,p in ps.items()]
- if phase=='wait' and r['deck'] not in who_sizes:r['deck']=next(iter(who_decks),None)
+ if phase=='wait':
+  available=[v for v in who_decks if v in r['selected']] or who_decks[:1]
+  if available!=r['selected']:
+   r['selected']=available
+   for p in ps.values():p['ready']=False
  pack_names=list(who_decks) if phase=='wait' else r['pack_names']
  state=dict(code=code,title=r['title'],phase=phase,host=host,me=me['id'],players=players,
-            decks=pack_names,deck=pack_names.index(r['deck']) if pack_names else -1,stamp=r['stamp'])
+            decks=pack_names,selected=r['selected'][:],owner=ps[relay_host(r,now)]['id'],deck=pack_names.index(r['selected'][0]) if r['selected'] else -1,stamp=r['stamp'])
  if phase=='wait':state.update(sizes=dict(who_sizes))
  else:
   state['deal']=r['deal']

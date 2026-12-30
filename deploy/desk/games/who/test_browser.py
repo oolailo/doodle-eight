@@ -23,6 +23,15 @@ setTimeout(()=>{
  const base={code:'123456',title:'测试房间',me:'p0',host:true,decks:['测试甲','测试乙'],deck:0,sizes:{测试甲:200,测试乙:10},
  players:Array.from({length:8},(_,i)=>({nick:'玩家'+i,id:'p'+i,seat:i,online:true,ready:true,score:0,card:i||null}))}
  display({...base,players:base.players.map(p=>({...p,card:null})),phase:'wait'});fits()
+ check(document.querySelectorAll('.spot').length===8,'seats')
+ openPacks();fits()
+ $('allPacks').click()
+ check(document.querySelectorAll('#packList .gold').length===2,'all')
+ $('allPacks').click()
+ check($('savePacks').disabled,'empty')
+ $('packList').lastChild.click()
+ check(!$('savePacks').disabled,'single')
+ $('packDialog').close()
  const board=Array.from({length:32},(_,i)=>['模拟图牌'+i,'🍏'])
  display({...base,phase:'play',deal:'short',board:board.slice(0,10),deck:1,turn:'p0',round:1,left:60,flips:[]});fits()
  check(document.querySelectorAll('[data-card]').length===10,'short')

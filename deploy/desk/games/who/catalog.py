@@ -25,13 +25,18 @@ def who_chunk(d):
    who_stage.clear()
  return {'ok':True}
 
-def who_deal(name,rng):
+def who_deal(names,rng):
  # Spread repeated visual hints across the board. Rooms own their immutable deal.
  buckets={}
- for row in who_pool[name]:buckets.setdefault(row[1],[]).append(row)
+ seen=set()
+ for name in names:
+  for row in who_pool[name]:
+   if row[0] in seen:continue
+   seen.add(row[0])
+   buckets.setdefault(row[1],[]).append(row)
  for rows in buckets.values():rng.shuffle(rows)
  deal=[]
- while len(deal)<min(32,who_sizes[name]):
+ while len(deal)<min(32,len(seen)):
   keys=list(buckets)
   rng.shuffle(keys)
   for k in keys:

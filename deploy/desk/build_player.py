@@ -263,7 +263,7 @@ if "if 'whoReply' in d:" not in g:
    if box:box[1]=d['value'];mail.notify_all()
   return {'ok':True}
  if 'whoChunk' in d:""")
-data['version']=56
+data['version']=57
 assert "'category_state','who_admin'" in g and 'whoChunk' in g
 assert 'packs=' not in g and 'load_bank(d[' in g and 'bankSize' in g
 assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g
