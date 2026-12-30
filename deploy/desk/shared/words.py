@@ -1,4 +1,4 @@
-def load_bank(rows):
+def load_bank(rows,paused=()):
  # Build separately so malformed snapshots never replace a usable bank.
  groups={};levels=[{}, {}, {}];seen=set()
  for w,c,h,i in rows:
@@ -7,7 +7,9 @@ def load_bank(rows):
   groups.setdefault(c,{})[w]=h
   levels[i].setdefault(c,[]).append((c,w))
  require(groups and all(set(level)==set(groups) for level in levels),'题库缺少难度分组')
+ catalog=who_catalog(groups,paused)
  with lock:
+  who_install(catalog,paused)
   hints.clear();hints.update(groups)
   banks.clear();banks.update({c:list(words) for c,words in groups.items()})
   sizes.clear();sizes.update({c:len(words) for c,words in banks.items()})
@@ -17,6 +19,7 @@ category_off={}
 
 def sync_categories(d):
  global category_off
+ if who_paused!=hidden:who_install(who_catalog(hints,hidden),hidden)
  category_off={k:set(v) for k,v in d.get('category_off',{}).items()}
 
 def draw_categories():

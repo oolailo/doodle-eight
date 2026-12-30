@@ -1,7 +1,5 @@
 """Identity cards. Only opaque card numbers travel over the wire."""
 who_rooms={}
-who_decks=['动物','美食','日用品']
-
 def who_clean(now):
  for code,r in list(who_rooms.items()):
   if now-r['last']>3600:
@@ -57,7 +55,7 @@ def who_member(d,token,name):
  return u
 
 def who_turn(r,now):
- if all(p['solved'] for p in r['people'].values()):
+ if all(p['guessed'] for p in r['people'].values()):
   r.update(phase='done',stamp=secrets.token_hex(8))
   return
  while True:
@@ -65,7 +63,7 @@ def who_turn(r,now):
   if r['turn']>=len(r['order']):
    r['turn']=0
    r['round']+=1
-  if not r['people'][r['order'][r['turn']]]['solved']:break
+  if not r['people'][r['order'][r['turn']]]['guessed']:break
  r.update(deadline=now+60,stamp=secrets.token_hex(8))
 
 def who_game(req,d):
@@ -78,7 +76,7 @@ def who_game(req,d):
   require(len(who_rooms)<32 and sum(user in x['people'] for x in who_rooms.values())<3,'房间数量已达上限')
   code=str(100000+secrets.randbelow(900000))
   while code in who_rooms:code=str(100000+secrets.randbelow(900000))
-  who_rooms[code]=dict(title=nicknames[user]+'的房间',people={},last=now,phase='wait',deck=0,
+  who_rooms[code]=dict(title=nicknames[user]+'的房间',people={},last=now,phase='wait',deck='动物',
                        public=d.get('public') is True,stamp=secrets.token_hex(8))
  r=who_rooms.get(code)
  require(r,'房间已失效')
@@ -93,7 +91,7 @@ def who_game(req,d):
  while r['phase']=='play' and now>=r['deadline']:
   r['notice']='发言时间到'
   who_turn(r,r['deadline'])
- if r['phase']=='play' and any(not p['solved'] and now-p['seen']<=15 for p in ps.values()) and now-ps[r['order'][r['turn']]]['seen']>15:
+ if r['phase']=='play' and any(not p['guessed'] and now-p['seen']<=15 for p in ps.values()) and now-ps[r['order'][r['turn']]]['seen']>15:
   r['notice']='玩家离线，跳过本次发言'
   for _ in r['order']:
    who_turn(r,now)
@@ -111,13 +109,17 @@ def who_game(req,d):
    require(host,'仅房主可操作')
    if a=='deck':
     require(d.get('value') in who_decks,'请选择题库')
-    r['deck']=who_decks.index(d['value'])
+    r['deck']=d['value']
     for p in ps.values():p['ready']=False
    else:
     require(len(ps)>=2 and all(u==user or p['ready'] and now-p['seen']<15 for u,p in ps.items()),'请等待其他玩家准备')
     order=list(ps)
-    cards=secrets.SystemRandom().sample(range(32),len(order))
-    for u,card in zip(order,cards):ps[u].update(card=card,solved=False,flips=set())
+    require(r['deck'] in who_sizes,'请重新选择题库')
+    rng=secrets.SystemRandom()
+    r['layout'],r['extra']=who_deal(r['deck'],rng)
+    r['pack_names']=list(who_decks)
+    cards=rng.sample(range(len(r['layout'])),len(order))
+    for u,card in zip(order,cards):ps[u].update(card=card,guessed=False,solved=False,flips=set())
     r.update(phase='play',order=order,turn=-1,round=1,notice='',deal=secrets.token_hex(8))
     who_turn(r,now)
  elif a=='again':
@@ -125,13 +127,13 @@ def who_game(req,d):
   r.update(phase='wait',stamp=secrets.token_hex(8))
   for u,p in list(ps.items()):
    if now-p['seen']>=15:del ps[u]
-   else:p.update(ready=False,solved=False)
+   else:p.update(ready=False,guessed=False,solved=False)
  elif a not in ('poll','join','create'):
   require(r['phase']=='play','当前不在游戏中')
   mine=r['order'][r['turn']]==user
   v=d.get('value')
   if a=='flip':
-   require(d.get('deal')==r['deal'] and type(v)==int and 0<=v<32,'牌局已变化')
+   require(d.get('deal')==r['deal'] and type(v)==int and 0<=v<len(r['layout']),'牌局已变化')
    me['flips'].symmetric_difference_update({v})
   else:
    require(d.get('stamp')==r['stamp'],'回合已变化')
@@ -143,9 +145,11 @@ def who_game(req,d):
     require(a in ('guess','pass'),'操作无效')
     result='跳过'
     if a=='guess':
-     require(type(v)==int and 0<=v<32 and v not in me['flips'],'请先翻回这张牌')
+     require(type(v)==int and 0<=v<len(r['layout']) and v not in me['flips'],'请先翻回这张牌')
+     require(not me['guessed'],'本局已猜过')
+     me['guessed']=True
      me['solved']=v==me['card']
-     result='答错，本轮不能再猜'
+     result='答错，本局机会已用完'
      if me['solved']:
       me['score']+=len(ps)
       result='猜对了！ +'+str(len(ps))+' 分'
@@ -153,10 +157,14 @@ def who_game(req,d):
     who_turn(r,now)
  phase=r['phase']
  players=[dict(seat=p['seat'],voice=('who:'+code,p['id']) in voice_peers,id=p['id'],nick=p['nick'],ready=p['ready'],online=now-p['seen']<15,score=p['score'],
-               solved=p.get('solved',False),card=p['card'] if phase=='done' or phase=='play' and u!=user else None)
+               guessed=p.get('guessed',False),solved=p.get('solved',False),card=p['card'] if phase=='done' or phase=='play' and u!=user else None)
           for u,p in ps.items()]
+ if phase=='wait' and r['deck'] not in who_sizes:r['deck']='动物'
+ pack_names=list(who_decks) if phase=='wait' else r['pack_names']
  state=dict(code=code,title=r['title'],phase=phase,host=host,me=me['id'],players=players,
-            decks=who_decks,deck=r['deck'],stamp=r['stamp'])
+            decks=pack_names,deck=pack_names.index(r['deck']),stamp=r['stamp'])
+ if phase=='wait':state.update(sizes=dict(who_sizes),covers=dict(who_covers))
+ else:state.update(layout=r['layout'],extra=r['extra'])
  if phase=='play':
   state.update(turn=ps[r['order'][r['turn']]]['id'],round=r['round'],deal=r['deal'],flips=sorted(me['flips']),
                left=int(r['deadline']-now+.999),notice=r['notice'])

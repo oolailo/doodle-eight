@@ -41,17 +41,40 @@ def exercise(g,n):
  reject(0,'guess',stamp=s['stamp'],value=cards[0])
  act(0,'flip',deal=s['deal'],value=cards[0])
  reject(1,'guess',stamp=s['stamp'],value=cards[1])
- act(0,'guess',stamp=s['stamp'],value=cards[1])
- reject(0,'guess',stamp=act(0)['stamp'],value=cards[0])
- for i in range(1,n):act(i,'pass',stamp=act(i)['stamp'])
+ # Passing and timing out preserve the one guess, even across multiple rounds.
+ for i in range(n):act(i,'pass',stamp=act(i)['stamp'])
  assert act(0)['round']==2
  reject(0,'guess',stamp=s['stamp'],value=cards[0])
  r['deadline']=time.monotonic()-0.1
  assert act(1)['turn']==s['players'][1]['id']
- for i in [*range(1,n),0]:
+ for i in range(1,n):act(i,'pass',stamp=act(i)['stamp'])
+ assert act(0)['round']==3
+ act(0,'guess',stamp=act(0)['stamp'],value=cards[1])
+ assert act(0,'join')['players'][0]['guessed']
+ for i in range(1,n):act(i,'pass',stamp=act(i)['stamp'])
+ assert act(1)['round']==4 and act(1)['turn']==s['players'][1]['id']
+ reject(0,'guess',stamp=act(0)['stamp'],value=cards[0])
+ for i in range(1,n):
   end=act(i,'guess',stamp=act(i)['stamp'],value=cards[i])
- assert end['phase']=='done' and all(p['score']==n for p in end['players'])
+ assert end['phase']=='done' and [p['score'] for p in end['players']]==[0]+[n]*(n-1)
  assert act(0,'again')['phase']=='wait'
+ for i in range(1,n):act(i,'ready')
+ assert not any(p['guessed'] for p in act(0,'start')['players'])
+ for i in range(n):
+  wrong=(r['people']['user'+str(i)]['card']+1)%32
+  end=act(i,'guess',stamp=act(i)['stamp'],value=wrong)
+ assert end['phase']=='done' and all(p['guessed'] and not p['solved'] for p in end['players'])
+ for name,size in [('数字',10),('动漫冒险',32),('家居百宝',32),('运动',32),('经典人物',32),('天空太空',32),('游乐设施',32),('交通工具',32)]:
+  act(0,'again')
+  act(0,'deck',value=name)
+  for i in range(1,n):act(i,'ready')
+  s=act(0,'start')
+  assert len(set(s['layout']))==size and s['layout']==act(1)['layout']
+  assert max(s['layout'])<g['who_sizes'][name]
+  assert all(0<=p['card']<size for p in r['people'].values())
+  reject(0,'flip',deal=s['deal'],value=size)
+  reject(0,'guess',stamp=s['stamp'],value=size)
+  assert act(0,'end',stamp=s['stamp'])['layout']==s['layout']
  del g['who_rooms'][code]
 
 def exercise_voice(g,clients,code,s):
@@ -77,6 +100,27 @@ def exercise_voice(g,clients,code,s):
   ns['readframe']=original
   peers.clear()
 
+def exercise_catalog(g):
+ # Use synthetic records, never export production cards to test fixtures.
+ labels=[tags.split()[0][:-1] for _,tags in g['WHO_GROUPS'].values()]
+ rows=[('样%02d%03d'%(i,j),'测试',h,j%3) for i,h in enumerate(labels) for j in range(300)]
+ rows.append(('宇航员','测试','公共服务',0))
+ g['load_bank'](rows)
+ def names():
+  return [w for deck in g['WHO_NAMES'] for w in deck]+[w for deck in g['who_extra'].values() for w,_ in deck]
+ assert len(set(names()))==len(names())==sum(g['who_sizes'].values())==3000
+ assert len(g['who_decks'])==25
+ import random
+ layout,extra=g['who_deal']('职业',random.Random(42))
+ assert len(set(layout))==len(extra)==32
+ picked=extra[layout[0]][0]
+ g['load_bank'](rows,[picked])
+ assert picked not in names() and len(names())==3000
+ assert extra[layout[0]][0]==picked
+ g['load_bank'](list(reversed(rows)))
+ assert picked in names()
+ print('PASS 3000 unique cards, 25 decks, paused replacements and active deal')
+
 def test_game():
  if sys.platform=='win32':sys.modules.setdefault('fcntl',types.ModuleType('fcntl'))
  release=json.loads((Path(__file__).resolve().parents[3]/'release.json').read_text(encoding='utf8'))
@@ -86,6 +130,8 @@ def test_game():
   path.with_name('index.html').write_bytes(release['html'].encode())
   g=runpy.run_path(str(path))
   for n in range(2,9):exercise(g,n)
+  exercise_catalog(g)
+  exercise(g,8)
  print('PASS 2-8 players, turns, hidden cards and voice routing')
 
 if __name__=='__main__':test_game()

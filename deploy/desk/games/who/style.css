@@ -36,3 +36,29 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
  .cards button{min-height:61px}
  .cards span{font-size:25px}
 }
+.art,.pixelFace{display:inline-block;vertical-align:middle;width:1.45em;height:1.45em}
+.pixelFace{background-image:url(data:image/png;base64,EVERFACE_PNG);background-size:562.5% 446.428571%;image-rendering:pixelated;border-radius:22%}
+.person strong .art,.person strong .pixelFace{display:block;margin:0 auto 2px;width:34px;height:34px}
+.packs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.packs button{padding:6px 1px}
+.packs button span,.packs button small{display:block}
+.packs button span{font-size:26px;line-height:40px}
+.packs small{font-size:12px;font-weight:400}
+.cards.short{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:650px){
+ .packs{gap:6px}
+ .packs button{font-size:12px;padding:5px 0}
+ .cards .art,.cards .pixelFace{width:38px;height:38px}
+ .cards button{font-size:12px}
+ .person strong{overflow-wrap:anywhere}
+}
+
+.cards.classic button{font-weight:800;font-size:clamp(13px,3.4vw,16px)}
+.packs{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+.packs{max-height:min(43vh,380px);overflow-y:auto;padding:4px 6px 8px 3px;align-items:stretch}
+.packs button:disabled{opacity:.8}
+.packs button.gold{opacity:1}
+.cards button,.person strong{overflow-wrap:anywhere;min-width:0;line-height:1.35}
+.cards button{padding-inline:2px}
+@media(min-width:651px){.packs{grid-template-columns:repeat(5,minmax(0,1fr))}}
