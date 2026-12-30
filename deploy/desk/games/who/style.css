@@ -37,7 +37,7 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
  .cards span{font-size:25px}
 }
 .art,.pixelFace{display:inline-block;vertical-align:middle;width:1.45em;height:1.45em}
-.pixelFace{background-image:url(data:image/png;base64,EVERFACE_PNG);background-size:562.5% 446.428571%;image-rendering:pixelated;border-radius:22%}
+.pixelFace{background-size:562.5% 446.428571%;image-rendering:pixelated;border-radius:22%}
 .person strong .art,.person strong .pixelFace{display:block;margin:0 auto 2px;width:34px;height:34px}
 .packs{grid-template-columns:repeat(4,minmax(0,1fr))}
 .packs button{padding:6px 1px}
@@ -62,3 +62,5 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
 .cards button,.person strong{overflow-wrap:anywhere;min-width:0;line-height:1.35}
 .cards button{padding-inline:2px}
 @media(min-width:651px){.packs{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+img.art{object-fit:contain;border-radius:6px}.packs button{display:grid;align-content:center;min-height:56px;overflow-wrap:anywhere}

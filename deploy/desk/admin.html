@@ -12,14 +12,14 @@ nav{overflow-x:auto;white-space:nowrap}nav button{flex:none}
 [hidden]{display:none!important}
 @media(min-width:761px){#stats{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:760px){nav{gap:14px}#stats div:last-child{grid-column:span 2}}
-</style>
+.art,.pixelFace{display:inline-block;width:42px;height:42px;vertical-align:middle;object-fit:contain;background-size:562.5% 446.428571%;border-radius:8px}</style>
 <header><div><svg width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#6540d8"/><path d="M8 27Q12 18 18 23T29 19" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"/><path d="M10 19L12 12 23 3 29 10 17 19Z" fill="#ffdf66" stroke="#352064" stroke-width="1.6"/></svg><strong>派对游戏</strong><span class="muted">/ 游戏管理</span><i></i><a href="/">回到游戏</a><button hidden id="logout" class="tiny">退出</button></div></header>
 <main><section id="auth" class="card">
 <svg width="192" height="120" viewBox="0 0 192 120" fill="none" stroke="#31254c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
 <ellipse cx="96" cy="107" rx="76" ry="7" fill="#efeafd" stroke="none"/><g transform="rotate(-11 88 65)"><rect x="35" y="17" width="87" height="83" rx="13" fill="#b598ff"/><rect x="41" y="11" width="87" height="83" rx="13" fill="#ffdf76"/><rect x="52" y="21" width="65" height="62" rx="7" fill="white"/><rect x="68" y="6" width="33" height="17" rx="7" fill="#9ae6d1"/><path d="M62 42l4 4 7-9m-11 24 4 4 7-9" stroke="#18a885"/><path d="M81 42h23M81 62h16"/></g>
 <rect x="106" y="57" width="56" height="46" rx="10" fill="#9172ed"/><path d="M117 57V46a17 17 0 0 1 34 0v11h-9V46a8 8 0 0 0-16 0v11Z" fill="#d9d1ff"/><circle cx="134" cy="77" r="6" fill="white"/><path d="M134 83v7M22 34V22m-6 6h12m138 5 8-10m-4 20 11-2" /></svg>
 <h2>管理员登录</h2><div id="intro">正在验证设备…</div></section>
-<section id="dashboard" hidden><div class="flex" style="flex-wrap:wrap"><select id="scope" aria-label="管理范围" style="font-size:18px;font-weight:700"><option value="shared">公共管理</option><option value="draw">你画我猜</option><option value="relay">画图接龙</option></select><i></i><button id="refresh">刷新</button><button class="pri" id="add">＋ 提交新题</button><button class="pri" id="newCat" hidden>＋ 新建分类</button></div>
+<section id="dashboard" hidden><div class="flex" style="flex-wrap:wrap"><select id="scope" aria-label="管理范围" style="font-size:18px;font-weight:700"><option value="shared">公共管理</option><option value="draw">你画我猜</option><option value="relay">画图接龙</option><option value="who">猜猜我是谁</option></select><i></i><button id="cardAdd" hidden></button><button id="cardBatch" hidden>批量导入</button><button id="refresh">刷新</button><button class="pri" id="add">＋ 提交新题</button><button class="pri" id="newCat" hidden>＋ 新建分类</button></div>
 <div id="stats"></div>
 <section class="card"><nav id="tabs"></nav>
 <form id="tools" class="tools"><input id="q" placeholder="搜索题目" aria-label="搜索题目"><select id="c" aria-label="大类"></select><select id="t" aria-label="难度"></select><select id="status" aria-label="状态"></select><select id="tag" aria-label="反馈类型"></select><button class="pri">筛选</button><button id="resetFilters" type="button">重置</button></form>
@@ -58,6 +58,7 @@ async function login(op='status'){
 }
 $('logout').onclick=async()=>{await api('logout');location.reload()}
 const sections={
+ who:{who_cards:'图牌管理',who_categories:'分类管理'},
  shared:{words:'全部题目',categories:'分类管理',queue:'审核队列',players:'用户账号'},
  draw:{draw_stats:'玩家战绩',draw_matches:'对局明细',draw_categories:'分类管理',feedback:'玩家反馈'},
  relay:{relay_stats:'玩家战绩',relay_matches:'对局明细',relay_categories:'分类管理'}
@@ -74,6 +75,11 @@ function switchTab(k,query='',category=''){
  const users=tab==='players',categories=tab.endsWith('categories'),records=tab.endsWith('_stats')||tab.endsWith('_matches')
  for(const k of ['c','t'])$(k).hidden=users||categories||records
  $('status').hidden=records||categories
+ $('cardAdd').hidden=scope!=='who'
+ $('cardAdd').textContent=categories?'＋ 新建分类':'＋ 新建图牌'
+ $('cardBatch').hidden=k!=='who_cards'
+ if(scope==='who')$('t').hidden=true
+ else filter('c','全部分类',cats)
  $('newCat').hidden=tab!=='categories'
  for(const k of ['publishHint','export','add'])$(k).hidden=!['words','queue'].includes(tab)
  $('q').placeholder=records?'账号、昵称或对局编号':categories?'搜索分类':users?'搜索账号名或昵称':'搜索题目'
@@ -95,6 +101,7 @@ async function load(){
  try{
  let args=Object.fromEntries(['q','c','t','status','tag'].map(k=>[k,$(k).value]))
  const scope=$('scope').value,categoryView=tab.endsWith('categories')
+ if(scope==='who')return await loadCards(id,args)
  let r=await api(categoryView?'categories':'list',{...args,page,tab,open:args.status==='未处理'})
  if(id!==seq)return
  const cards=entries=>entries.map(([k,n])=>'<div>'+k+'<b>'+n.toLocaleString()+'</b></div>').join('')
@@ -165,6 +172,7 @@ $('newCat').onclick=()=>dialog('新建题库分类','<label>分类名称<input n
 $('rows').onclick=e=>{
  let {a,i}=e.target.dataset;if(!a)return
  let x=list[i]
+ if(a.startsWith('who_'))return cardAction(a,x)
  if(a==='catWords'||a==='catQueue')return switchTab(a==='catWords'?'words':'queue','',x.c)
  if(a==='history'||a==='sameMatch')return switchTab($('scope').value+'_matches',a==='history'?x.name:x.match_id)
  if(a==='drawHistory'||a==='relayHistory')return switchTab(a==='drawHistory'?'draw_stats':'relay_stats',x.name)
@@ -190,5 +198,80 @@ $('rows').onclick=e=>{
 $('export').onclick=async()=>{try{let all=[],r;do{r=await api('export',{offset:all.length});all.push(...r.rows)}while(r.more)
  if(!all.length)return note('还没有已通过的变更')
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:'application/json'}));a.download='reviewed.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}catch(e){note(e.message)}}
+function whoPic(icon){
+ if(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[a-zA-Z0-9+/=]+$/.test(icon))
+  return '<img class="art" alt="" src="'+icon+'">'
+ const crop=/^sprite:([\d.]+):([\d.]+):([a-zA-Z0-9+/=]+)$/.exec(icon)
+ if(crop)return '<i class="pixelFace" style="background-image:url(data:image/png;base64,'+crop[3]+');background-position:'+crop[1]+'% '+crop[2]+'%"></i>'
+ return esc(icon)
+}
+let cardRev,cardGroups=[]
+async function loadCards(id,args){
+ const r=await api('who_admin',{action:'list',...args,page})
+ if(id!==seq)return
+ const groups=tab==='who_categories'
+ for(const x of r.rows)if(x.image.startsWith('sprite:'))x.image+=r.sprite
+ cardRev=r.rev;cardGroups=r.groups
+ filter('c','全部分类',cardGroups.map(g=>g.title))
+ $('c').value=args.c
+ list=groups?r.groups.filter(g=>g.title.toLowerCase().includes(args.q.trim().toLowerCase())):r.rows
+ const totals=r.groups.reduce((v,g)=>[v[0]+g.total,v[1]+(g.enabled&&g.active>=8?g.active:0)], [0,0])
+ $('stats').innerHTML='<div>全部图牌<b>'+totals[0]+'</b></div><div>可抽取<b>'+totals[1]+'</b></div><div>分类<b>'+cardGroups.length+'</b></div>'
+ $('info').textContent='仅影响猜猜我是谁。启用满 8 张后分类可选，每局抽取至多 32 张。保存后自动同步，进行中的对局保留原牌。'
+ const btn=(i,a,t)=>'<button data-i="'+i+'" data-a="who_'+a+'">'+t+'</button>'
+ $('rows').innerHTML=list.length?'<table><tbody>'+list.map((x,i)=>'<tr><td>'+(groups?'':whoPic(x.image)+' ')+'<b>'+esc(groups?x.title:x.name)+'</b><br><small>'+(groups?'启用 '+x.active+' / '+x.total:esc(x.title))+'</small></td><td>'+pill(!x.enabled?'停用':groups&&x.active<8?'不足 8 张':'启用')+'</td><td>'+btn(i,'edit','编辑')+btn(i,'toggle',x.enabled?'停用':'启用')+btn(i,'remove','删除')+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">没有符合条件的记录</div>'
+ $('count').textContent=groups?'共 '+list.length+' 类':'共 '+r.total+' 张 · 第 '+(page+1)+' 页'
+ $('prev').disabled=groups||!page
+ $('next').disabled=groups||(page+1)*20>=r.total
+}
+function cardWrite(action,data){
+ return api('who_admin',{action,rev:cardRev,...data})
+}
+function cardOptions(gid){
+ return '<select required name="gid">'+cardGroups.map(g=>'<option value="'+g.id+'" '+(g.id===gid||(!gid&&g.title===$('c').value)?'selected':'')+'>'+esc(g.title)+'</option>').join('')+'</select>'
+}
+async function cardPhoto(file){
+ if(file.size>8000000)throw Error('请选择 8 MB 以内的图片')
+ const img=await createImageBitmap(file)
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=144
+ const scale=144/Math.max(img.width,img.height),w=img.width*scale,h=img.height*scale
+ canvas.getContext('2d').drawImage(img,(144-w)/2,(144-h)/2,w,h);img.close()
+ const url=canvas.toDataURL('image/webp',.8)
+ if(url.length>24000)throw Error('缩略图过大，请换一张更简单的图片')
+ return url
+}
+function editCard(x={}){
+ if(tab==='who_categories')return dialog('图牌分类','<label>分类名<input required name="title" maxlength="16" value="'+esc(x.title)+'"></label>','保存',d=>cardWrite('group',{id:x.id,title:d.title,enabled:x.enabled!==0}))
+ if(!cardGroups.length)return note('请先在分类管理中新建分类')
+ dialog('编辑图牌','<label>牌名<input name="name" required maxlength="16" value="'+esc(x.name)+'"></label><label>分类'+cardOptions(x.gid)+'</label><p>当前图案 '+whoPic(x.image||'')+'</p><label>替换图标<input name="icon" maxlength="12" placeholder="例如 ⭐"></label><label>或上传图片<input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label><small>上传图片优先，编辑时两项留空保留原图。</small>','保存',async d=>{
+  const image=d.photo?.size?await cardPhoto(d.photo):d.icon.trim()||undefined
+  if(!image&&!x.id)throw Error('请填写图标或上传图片')
+  return cardWrite('save',{id:x.id,name:d.name,gid:+d.gid,image,enabled:x.enabled!==0})
+ })
+}
+function batchCards(){
+ if(!cardGroups.length)return note('请先新建分类')
+ dialog('批量导入图牌',cardOptions()+'<p>每行填一个牌名，可用逗号或制表符分隔图标。最多 100 张，重复或出错则整批取消。</p><label>默认图标<input name="icon" maxlength="12" value="⭐"></label><textarea name="lines" rows="8" placeholder="牌名，图标"></textarea><label>或选择 UTF-8 文本或 CSV 文件<input name="file" type="file" accept=".txt,.csv,.tsv"></label>','导入',async d=>{
+  if(d.file?.size>65536)throw Error('文件不能超过 64 KB')
+  const lines=d.file?.size?await d.file.text():d.lines
+  const items=lines.trim().split(/\r?\n/).filter(l=>l.trim()).map(line=>{
+   const [name,icon,...rest]=line.split(/[,，\t]/)
+   if(rest.length)throw Error('请按每行两列填写')
+   return {gid:+d.gid,name:name.trim(),image:icon?.trim()||d.icon.trim()}
+  })
+  if(!items.length||items.length>100)throw Error('一次导入 1–100 张')
+  return cardWrite('import',{items})
+ })
+}
+function cardAction(a,x){
+ if(a==='who_edit')return editCard(x)
+ const group=tab==='who_categories',remove=a==='who_remove'
+ const action=group?(remove?'drop_group':'group'):(remove?'delete':'save')
+ dialog(remove?'确认删除？':x.enabled?'停用？':'启用？','<p>'+esc(group?x.title:x.name)+'</p>','确认',()=>cardWrite(action,{id:x.id,title:x.title,name:x.name,gid:x.gid,enabled:!x.enabled}))
+}
+$('cardAdd').onclick=()=>editCard()
+$('cardBatch').onclick=batchCards
+
 login()
 </script></html>

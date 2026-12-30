@@ -9,6 +9,11 @@ db.execute("attach database ? as authdb",(str(root/'player_sessions.db'),))
 db.executescript("""
 CREATE TABLE IF NOT EXISTS authdb.sessions(digest TEXT PRIMARY KEY,name TEXT,expires INTEGER);
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS who_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL UNIQUE COLLATE NOCASE,enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS who_cards(id INTEGER PRIMARY KEY AUTOINCREMENT,gid INTEGER NOT NULL REFERENCES who_groups(id),name TEXT NOT NULL,normalized TEXT NOT NULL UNIQUE,image TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS who_group_idx ON who_cards(gid,enabled);
+CREATE TABLE IF NOT EXISTS who_meta(id INTEGER PRIMARY KEY CHECK(id=1),rev INTEGER NOT NULL);
+INSERT OR IGNORE INTO who_meta VALUES(1,1);
 CREATE TABLE IF NOT EXISTS match_stats(
  name TEXT COLLATE NOCASE NOT NULL, match_id TEXT NOT NULL,
  rounds INTEGER NOT NULL, score INTEGER NOT NULL, likes INTEGER NOT NULL,
@@ -163,6 +168,93 @@ def category_rows():
   if c in rows:rows[c]['feedback']=n
  return list(rows.values())
 
+def who_image(v):
+ import base64
+ require(isinstance(v,str) and 0<len(v)<=24000,'请提供图片或图标')
+ if v.startswith('data:'):
+  m=re.fullmatch('data:image/(png|jpeg|webp);base64,([a-zA-Z0-9+/=]+)',v)
+  require(m,'仅支持 PNG、JPEG 和 WebP')
+  data=base64.b64decode(m[2],validate=True)
+  require(data.startswith({'png':b'\x89PNG\r\n\x1a\n','jpeg':b'\xff\xd8\xff','webp':b'RIFF'}[m[1]]) and (m[1]!='webp' or data[8:12]==b'WEBP'),'图片格式错误')
+ else:require(len(v)<=12 and not re.search(r'[<>\s:]',v),'图标格式错误')
+ return v
+
+def who_admin(d,dev):
+ action=d.get('action')
+ rev=one('select rev from who_meta')[0]
+ if action=='list':
+  groups=[dict(r) for r in run('select g.*,count(c.id) total,coalesce(sum(c.enabled),0) active from who_groups g left join who_cards c on g.id=c.gid group by g.id order by g.id')]
+  args=(d.get('c',''),d.get('q','').strip(),{'启用':1,'停用':0}.get(d.get('status'),-1))
+  sql=""" from who_cards c join who_groups g on g.id=c.gid where (?1='' or g.title=?1)
+   and instr(lower(c.name),lower(?2))>0 and (?3=-1 or c.enabled=?3)"""
+  total=one('select count(*)'+sql,*args)[0]
+  rows=[dict(r) for r in run('select c.*,g.title'+sql+' order by c.id desc limit 20 offset ?',*args,max(0,int(d.get('page',0)))*20)]
+  sprite=''
+  for x in rows:
+   if x['image'].startswith('sprite:'):
+    prefix,sprite=x['image'].rsplit(':',1)
+    x['image']=prefix+':'
+  return dict(rev=rev,groups=groups,rows=rows,total=total,sprite=sprite)
+ require(d.get('rev')==rev,'题库已更新，请刷新后重试')
+ k=d.get('id')
+ on=d.get('enabled',True)
+ require(type(on)==bool,'状态无效')
+ if action in ('group','drop_group'):
+  old=one('select title from who_groups where id=?',k)
+  require(not k or old,'分类不存在')
+  if action=='drop_group':
+   require(old and not one('select 1 from who_cards where gid=?',k),'只能删除空分类')
+   run('delete from who_groups where id=?',k)
+   label=old[0]
+  else:
+   label=clean(d,'title',16)
+   require(re.fullmatch(r'[一-鿿A-Za-z0-9· ]+',label),'请用汉字、数字或字母命名')
+   require(not one('select 1 from who_groups where title=? and id<>?',label,k or 0),'分类名已存在')
+   if old:run('update who_groups set title=?,enabled=? where id=?',label,on,k)
+   else:run('insert into who_groups(title,enabled) values(?,?)',label,on)
+ elif action=='delete':
+  old=one('select name from who_cards where id=?',k)
+  require(old,'图牌不存在')
+  label=old[0]
+  run('delete from who_cards where id=?',k)
+ elif action in ('save','import'):
+  batch=d['items'] if action=='import' else [d]
+  require(type(batch)==list and 1<=len(batch)<=100,'一次导入 1–100 张')
+  for idx,item in enumerate(batch,1):
+   k=item.get('id') if action=='save' else None
+   old=one('select * from who_cards where id=?',k)
+   require(not k or old,'图牌不存在')
+   gid=item['gid']
+   require(one('select 1 from who_groups where id=?',gid),'请选择有效分类')
+   label=clean(item,'name',16)
+   key=norm(label)
+   require(key and not re.search('[<>]',label),'牌名无效')
+   require(not one('select 1 from who_cards where normalized=? and id<>?',key,k or 0),f'第 {idx} 张牌名重复：{label}')
+   image=old['image'] if old and 'image' not in item else who_image(item.get('image'))
+   if old:run('update who_cards set gid=?,name=?,normalized=?,image=?,enabled=? where id=?',gid,label,key,image,on,k)
+   else:run('insert into who_cards(gid,name,normalized,image,enabled) values(?,?,?,?,?)',gid,label,key,image,on)
+  if action=='import':label=str(len(batch))+' 张'
+ else:raise ValueError('未知图牌操作')
+ run('update who_meta set rev=rev+1')
+ log('身份牌 '+action,label,dev)
+ return dict(ok=True,rev=rev+1)
+
+def sync_who_cards(url,key,rev):
+ # Stage chunks in the game process. Only the final chunk replaces live data.
+ batch=[];size=0;index=0
+ def send(last):
+  payload=dict(token=key,whoChunk=dict(rev=rev,index=index,last=last,rows=batch))
+  req=urllib.request.Request(url,json.dumps(payload,ensure_ascii=False).encode(),{'Content-Type':'application/json'})
+  with urllib.request.urlopen(req,timeout=9) as resp:
+   require(json.load(resp).get('ok'),'图牌同步失败')
+ for row in run('select g.title,c.name,c.image from who_groups g join who_cards c on c.gid=g.id where g.enabled=1 and c.enabled=1 order by g.id,c.id'):
+  n=len(json.dumps(tuple(row),ensure_ascii=False).encode())+2
+  if size+n>600000:
+   send(False)
+   index+=1;batch=[];size=0
+  batch.append(tuple(row));size+=n
+ send(True)
+
 def request(d):
  op=d['op'];now=int(time.time())
  if op=='relay_result':
@@ -211,6 +303,7 @@ def request(d):
    run('insert or replace into devices values(?,?,?,0)',dev,code,now+600)
   return {'login':True,'code':row[0] if row else code}
  if op=='status' or op=='pair':return {'ok':True,'cats':cats}
+ if op=='who_admin':return who_admin(d,dev)
  if op=='categories':
   return dict(rows=category_rows(),cats=cats)
  if op=='category_add':
@@ -336,13 +429,25 @@ def request(d):
 def worker():
  init()
  key=(root.parent/'clipenv/local.key').read_text().strip()
- results={};last=0;send_bank=True
+ results={};last=0;send_bank=True;sent=0
  while True:
   try:
+   rev=one('select rev from who_meta')[0]
+   if sent!=rev:
+    sync_who_cards('http://127.0.0.1:18781/desk-sync',key,rev)
+    sent=rev
+   # Keep individual admin pages within the authenticated channel's size limit.
+   for ref,value in list(results.items()):
+    if 'sprite' in value:
+     body=json.dumps(dict(token=key,whoReply=ref,value=value),ensure_ascii=False).encode()
+     req=urllib.request.Request('http://127.0.0.1:18781/desk-sync',body,{'Content-Type':'application/json'})
+     with urllib.request.urlopen(req,timeout=9) as response:json.load(response)
+     del results[ref]
    payload=dict(token=key,results=results,category_off=disabled_categories(),hidden=[r[0] for r in run('select w from words where paused=1')])
    if send_bank:payload['bank']=word_rows()
    req=urllib.request.Request('http://127.0.0.1:18781/desk-sync',json.dumps(payload,ensure_ascii=False).encode(),{'Content-Type':'application/json'})
    with urllib.request.urlopen(req,timeout=9) as resp:reply=json.load(resp)
+   if reply.get('whoRev')!=sent:sent=0
    tasks=reply['tasks']
    send_bank=not reply.get('bankSize')
    if 'bank' in payload and reply.get('bankSize')!=len(payload['bank']):raise RuntimeError('bank mismatch')
@@ -352,7 +457,7 @@ def worker():
      with db:
       saved=one('select result from receipts where id=?',ref)
       result=json.loads(saved[0]) if saved else request(d)
-      if not saved and (d['op'] in ('pause','submit','review','resolve','account_state','account_password','vote_state','player_password','category_add','category_state') or
+      if not saved and (d['op']=='who_admin' and d.get('action')!='list' or d['op'] in ('pause','submit','review','resolve','account_state','account_password','vote_state','player_password','category_add','category_state') or
                         d['op']=='player_friends' and d['cmd'] in ('add','accept','remove')):
        run('insert into receipts values(?,?,?)',ref,int(time.time()),json.dumps(result))
       results[ref]=result

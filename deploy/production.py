@@ -103,6 +103,8 @@ with sqlite3.connect(w/'reviews.db') as migration:
   migration.executemany('insert into word_aliases values(?)',[(a,) for a in aliases])
  assert migration.execute('select count(*) from word_aliases').fetchone()[0]>0
 migration.close()
+if data['version']>=56:
+ assert src.execute('select count(*) from who_cards').fetchone()[0]>0,'Restore the identity cards before deployment'
 os.umask(0o022);m.prepare(data,sha)
 def worker(file):
  sp.run(['install','-o','sentinelx','-g','sentinelx','-m','600',file,str(old)],check=True)
@@ -122,7 +124,12 @@ try:
  expected=src.execute('select count(*) from words').fetchone()[0]
  payload=dict(token=(w.parent/'clipenv/local.key').read_text().strip(),bankProbe=True)
  probe=u.Request('http://127.0.0.1:18781/desk-sync',json.dumps(payload).encode(),{'Content-Type':'application/json'})
- assert json.load(u.urlopen(probe,timeout=9))['bankSize']==expected
+ status=json.load(u.urlopen(probe,timeout=9))
+ assert status['bankSize']==expected
+ if data['version']>=56:
+  card_count=src.execute('select coalesce(sum(n),0) from (select count(*) n from who_cards c join who_groups g on c.gid=g.id where c.enabled=1 and g.enabled=1 group by g.id having count(*)>=8)').fetchone()[0]
+  assert status.get('whoSize')==card_count and status.get('whoRev')==src.execute('select rev from who_meta').fetchone()[0]
+  print('identity cards loaded',card_count)
  print('database bank loaded',expected)
  assert b'playerPanel(chooseGame)' in u.urlopen('http://127.0.0.1:18781/').read()
  assert u.urlopen('http://127.0.0.1:18781/?game=draw').read()==data['html'].encode()

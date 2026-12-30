@@ -20,15 +20,15 @@ def exercise(g,n):
   except ValueError:return
   raise AssertionError(args)
  reject(0,'start')
- act(0,'deck',value='美食')
+ act(0,'deck',value='测试1')
  for i in range(1,n):
   act(i,'join')
   act(i,'ready')
  reject(1,'start')
- reject(1,'deck',value='动物')
+ reject(1,'deck',value='测试0')
  if n==8:reject(n,'join')
  s=act(0,'start')
- assert s['left']==60 and s['deck']==1
+ assert s['left']==60 and s['decks'][s['deck']]=='测试1'
  reject(n,'join')
  cards=[p['card'] for p in r['people'].values()]
  assert len(set(cards))==n
@@ -64,17 +64,18 @@ def exercise(g,n):
   wrong=(r['people']['user'+str(i)]['card']+1)%32
   end=act(i,'guess',stamp=act(i)['stamp'],value=wrong)
  assert end['phase']=='done' and all(p['guessed'] and not p['solved'] for p in end['players'])
- for name,size in [('数字',10),('动漫冒险',32),('家居百宝',32),('运动',32),('经典人物',32),('天空太空',32),('游乐设施',32),('交通工具',32)]:
+ for name,size in [('测试2',10),('测试3',32),('测试4',32),('测试5',32),('测试6',32),('测试7',32),('测试8',32),('测试9',32)]:
   act(0,'again')
   act(0,'deck',value=name)
   for i in range(1,n):act(i,'ready')
   s=act(0,'start')
-  assert len(set(s['layout']))==size and s['layout']==act(1)['layout']
-  assert max(s['layout'])<g['who_sizes'][name]
+  assert len(set(s['board']))==size and s['board']==act(1)['board']
+  assert len({w for w,i in s['board']})==size
+  assert 'board' not in act(1,known=s['deal'])
   assert all(0<=p['card']<size for p in r['people'].values())
   reject(0,'flip',deal=s['deal'],value=size)
   reject(0,'guess',stamp=s['stamp'],value=size)
-  assert act(0,'end',stamp=s['stamp'])['layout']==s['layout']
+  assert act(0,'end',stamp=s['stamp'])['board']==s['board']
  del g['who_rooms'][code]
 
 def exercise_voice(g,clients,code,s):
@@ -101,25 +102,14 @@ def exercise_voice(g,clients,code,s):
   peers.clear()
 
 def exercise_catalog(g):
- # Use synthetic records, never export production cards to test fixtures.
- labels=[tags.split()[0][:-1] for _,tags in g['WHO_GROUPS'].values()]
- rows=[('样%02d%03d'%(i,j),'测试',h,j%3) for i,h in enumerate(labels) for j in range(300)]
- rows.append(('宇航员','测试','公共服务',0))
- g['load_bank'](rows)
- def names():
-  return [w for deck in g['WHO_NAMES'] for w in deck]+[w for deck in g['who_extra'].values() for w,_ in deck]
- assert len(set(names()))==len(names())==sum(g['who_sizes'].values())==3000
- assert len(g['who_decks'])==25
- import random
- layout,extra=g['who_deal']('职业',random.Random(42))
- assert len(set(layout))==len(extra)==32
- picked=extra[layout[0]][0]
- g['load_bank'](rows,[picked])
- assert picked not in names() and len(names())==3000
- assert extra[layout[0]][0]==picked
- g['load_bank'](list(reversed(rows)))
- assert picked in names()
- print('PASS 3000 unique cards, 25 decks, paused replacements and active deal')
+ names=[f'测试{i}' for i in range(25)]
+ rows=[(n,f'模拟{i}号{j}','🌈') for i,n in enumerate(names) for j in range(10 if i==2 else 230 if i==0 else 120)]
+ chunk=g['who_chunk']
+ chunk(dict(rev=1,index=0,last=False,rows=rows[:150]))
+ assert not g['who_decks']
+ chunk(dict(rev=1,index=1,last=True,rows=rows[150:]))
+ assert len(g['who_decks'])==25 and sum(g['who_sizes'].values())==3000
+ print('PASS database catalogue, 3000 cards and atomic sync')
 
 def test_game():
  if sys.platform=='win32':sys.modules.setdefault('fcntl',types.ModuleType('fcntl'))
@@ -129,9 +119,8 @@ def test_game():
   path.write_bytes(release['game'].encode())
   path.with_name('index.html').write_bytes(release['html'].encode())
   g=runpy.run_path(str(path))
-  for n in range(2,9):exercise(g,n)
   exercise_catalog(g)
-  exercise(g,8)
+  for n in range(2,9):exercise(g,n)
  print('PASS 2-8 players, turns, hidden cards and voice routing')
 
 if __name__=='__main__':test_game()

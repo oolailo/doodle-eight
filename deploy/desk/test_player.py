@@ -327,6 +327,7 @@ def test_player():
    admin.headers['Cookie']='__Host-desk='+'a'*64
    def desk(op,**kw):return game['manage'](admin,dict(op=op,**kw))
    assert desk('list',tab='players')=={'login':True}
+   assert desk('who_admin',action='list')=={'login':True}
    assert desk('categories')=={'login':True}
    assert desk('category_state',game='relay',c='成语',enabled=False)=={'login':True}
    assert desk('account_state',name='Alice',disabled=True)=={'login':True}
@@ -335,6 +336,25 @@ def test_player():
    db.execute('insert into devices values(?,null,0,4102444800)',(hashlib.sha256(b'a'*64).hexdigest(),))
    request=worker['request'].__globals__
    request['cats']=['成语','食物']
+   def card(action,**kw):
+    return desk('who_admin',action=action,**kw)
+   rev=card('list')['rev']
+   assert card('group',title='测试身份',rev=rev)['ok']
+   info=card('list')
+   gid=info['groups'][0]['id']
+   sample=dict(gid=gid,name='测试图牌',image='⭐')
+   rejected(desk,'who_admin',action='import',rev=info['rev'],items=[sample,sample])
+   assert card('list')['total']==0
+   assert card('import',rev=info['rev'],items=[sample])['ok']
+   info=card('list')
+   k=info['rows'][0]['id']
+   rejected(desk,'who_admin',action='drop_group',id=gid,rev=info['rev'])
+   rejected(desk,'who_admin',action='save',id=k,gid=gid,name='换图',image='<script>',rev=info['rev'])
+   rev=card('save',id=k,name='换图',gid=gid,enabled=False,image='✨',rev=info['rev'])['rev']
+   assert card('list',status='停用')['rows'][0]['image']=='✨'
+   rejected(desk,'who_admin',action='delete',id=k,rev=info['rev'])
+   rev=card('delete',id=k,rev=rev)['rev']
+   assert card('drop_group',id=gid,rev=rev)['ok']
    assert desk('category_add',c='测试分类')['ok']
    rejected(desk,'category_add',c='测试分类')
    rejected(desk,'category_state',game='relay',c='测试分类',enabled=False)

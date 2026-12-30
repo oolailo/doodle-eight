@@ -9,6 +9,7 @@ const record={name:'UserA',nickname:'测试',match_id:'abcd1234',games:1,score:3
 let calls=[]
 window.fetch=async(url,req)=>{
  const d=JSON.parse(req.body);calls.push(d)
+ if(d.op==='who_admin')return {json:async()=>({rev:1,total:1,groups:[{id:1,title:'模拟分类',active:8,enabled:1,total:8}],rows:[{id:1,gid:1,title:'模拟分类',name:'测试图牌',image:'⭐',enabled:1}]})}
  return {json:async()=>({cats:['成语'],rows:d.op==='categories'?[fake]:d.tab==='words'?[]:[record],total:1,summary:[1,1,2,2,1,3,1,4,1]})}
 }
 const wait=()=>new Promise(resolve=>setTimeout(resolve,5))
@@ -30,6 +31,13 @@ async function run(){
   $('rows').querySelector('[data-a=history]').click();await wait()
   check(tab===scope+'_matches'&&calls.at(-1).q==='UserA','history')
  }
+ switchTab('who_cards');await wait()
+ check($('rows').textContent.includes('测试图牌')&&!$('cardBatch').hidden,'who cards')
+ $('rows').querySelector('[data-a=who_edit]').click()
+ check($('content').querySelector('[name=name]').value==='测试图牌','edit card')
+ $('cancel').click()
+ switchTab('who_categories');await wait()
+ check($('rows').textContent.includes('模拟分类')&&$('cardBatch').hidden,'who groups')
  document.body.dataset.success='ok'
 }
 run().catch(e=>document.body.dataset.error=e.message)

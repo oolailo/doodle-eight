@@ -37,18 +37,10 @@ home=template('party/home.html').replace('/* CATALOG */',json.dumps(catalog,ensu
 voice=h[h.index('let audio=null'):h.index("window.addEventListener('pagehide',()=>stopVoice())")]
 voice=voice.replace('code:session.code,key:session.key',"game:'who',code:session.code,key:session.key")
 bar=next(line for line in h.splitlines() if '<div id="voicebar"' in line)
-who_js='\n'.join([voice,source('games/who/art.js'),source('games/who/decks.js'),source('games/who/game.js'),source('games/who/lobby.js')])
+who_js='\n'.join([voice,source('games/who/game.js'),source('games/who/lobby.js')])
 who=template('games/who/index.html').replace('/* STYLE */',source('games/who/style.css')).replace('/* VOICEBAR */',bar).replace('/* WHO */',who_js)
-import base64
-who=who.replace('EVERFACE_PNG',base64.b64encode((base/'games/who/everface.png').read_bytes()).decode())
 g=g[:g.index('def voice(req):')]+source('shared/voice.py')+g[g.index('# Sessions live'):]
-# Extract packaged card labels once to exclude them from database picks.
-import subprocess
-labels_js=source('games/who/art.js')+'\n'+source('games/who/decks.js')+'\nconsole.log(JSON.stringify(decks.map(d=>d.map(x=>x[1]))))'
-who_labels=json.loads(subprocess.check_output(['node','-'],input=labels_js.encode()))
-flat=[w for deck in who_labels for w in deck]
-assert len(flat)==len(set(flat))
-who_server='WHO_NAMES='+repr(who_labels)+'\n'+source('games/who/catalog.py')+'\n'+source('games/who/server.py')
+who_server=source('games/who/catalog.py')+'\n'+source('games/who/server.py')
 server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+who_server+'\nWHO_PAGE='+repr(who)+'.encode()\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
 g=g[:g.index('# Sessions live' if '# Sessions live' in g else 'class Handler(')]+server+g[g.index('class Handler('):]
 h=h[:h.index('function playerPanel(' if 'function playerPanel(' in h else 'function home()')]+shared+'\n'+source('games/draw/player.html')+'\n'+h[h.index('function home()'):]
@@ -260,7 +252,19 @@ if 'bankProbe' not in g:
  g=g.replace(" if 'bank' in d:load_bank", " if d.get('bankProbe'):return {'bankSize':sum(sizes.values())}\n if 'bank' in d:load_bank")
 g=g.replace("load_bank(d['bank'])","load_bank(d['bank'],d.get('hidden',()))")
 g=g.replace('busy=relay_busy() or any(', 'busy=relay_busy() or who_busy() or any(')
-data['version']=55
+if data['version']<56:
+ g=g.replace('else 32768 if self.path==', 'else 65536 if self.path=="/desk" else 32768 if self.path==')
+ g=g.replace(" if d.get('bankProbe'):", " if 'whoChunk' in d:return who_chunk(d['whoChunk'])\n if d.get('bankProbe'):")
+ g=g.replace("'bankSize':sum(sizes.values())}", "'bankSize':sum(sizes.values()),'whoRev':who_revision,'whoSize':sum(who_sizes.values())}")
+if "if 'whoReply' in d:" not in g:
+ g=g.replace(" if 'whoChunk' in d:", """ if 'whoReply' in d:
+  with mail:
+   box=pending.pop(d['whoReply'],None)
+   if box:box[1]=d['value'];mail.notify_all()
+  return {'ok':True}
+ if 'whoChunk' in d:""")
+data['version']=56
+assert "'category_state','who_admin'" in g and 'whoChunk' in g
 assert 'packs=' not in g and 'load_bank(d[' in g and 'bankSize' in g
 assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g
 if '  sync_categories(d)' not in g:

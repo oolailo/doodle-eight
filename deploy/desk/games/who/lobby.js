@@ -54,7 +54,7 @@ async function act(a,data={}){
  const seq=++requestId
  $('msg').textContent=''
  try{
-  const s=await api(a,{code:current?.code,known:current?.stamp,stamp:current?.stamp,...data})
+  const s=await api(a,{code:current?.code,known:current?.deal,stamp:current?.stamp,...data})
   if(seq!==requestId)return
   if(a==='leave'){showLobby();return}
   sessionStorage.setItem('who.room',s.code)
@@ -69,7 +69,7 @@ async function poll(){
  const seq=requestId
  polling=true
  try{
-  const s=await api('poll',{code:current.code,known:current.stamp})
+  const s=await api('poll',{code:current.code,known:current.deal})
   if(seq===requestId){
    if($('msg').dataset.retry){$('msg').textContent='';delete $('msg').dataset.retry}
    display(s)
