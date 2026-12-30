@@ -6,7 +6,7 @@ function friendContext(){
  return {session:current?{code:current.code,game:'relay'}:null,enterRoom(action,room){
   if(room.game==='relay')return act('join',{code:room.code})
   sessionStorage.setItem('party.follow',JSON.stringify({game:room.game,code:room.code,action,time:Date.now()}))
-  location.assign('/?game=draw')
+  location.assign('/?game='+room.game)
  }}
 }
 async function api(a,data={}){

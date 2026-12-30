@@ -1,0 +1,38 @@
+main{margin:14px auto;max-width:880px}
+header b{font-size:clamp(17px,4vw,24px)}
+header a{font-weight:bold;text-decoration:none;color:#6246b3}
+button,select{font-size:14px;padding:8px 12px;font-weight:750}
+select{background:white;border:2px solid;border-radius:12px}
+.gold,.live{background:#ffd34e}
+.hero,.box,.card,#play{border:2px solid;border-radius:20px;box-shadow:3px 4px #252337;padding:16px;margin:16px 0;background:#fffef9}
+.hero{background:#d8c6ff;text-align:center;padding:25px}
+.hero h2{font-size:32px}
+.steps{font-weight:bold}
+#number{flex:1;width:100px}
+summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
+#voicebar:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;flex-wrap:wrap}
+#play h2{margin:16px 0 8px}
+.people,.packs,.cards{display:grid;gap:9px;margin:14px 0;grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+.packs{grid-template-columns:repeat(3,1fr)}
+.person{display:grid;text-align:center;background:#f0ebff;padding:6px;border-radius:12px;font-size:14px}
+.person span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.active{background:#ffe38a;outline:2px solid}
+.turn{position:sticky;top:0;background:#e7dcff;border-radius:15px;padding:9px 12px;margin:10px 0;z-index:1}
+.turn .row+ .row{margin-top:5px}
+#seconds{color:#6337b5;font-size:20px}
+.cards{grid-template-columns:repeat(8,1fr)}
+.cards button{padding:5px 0;box-shadow:1px 2px #252337;font-size:13px;min-height:70px}
+.cards span{display:block;font-size:30px;line-height:1.25}
+.cards .back{color:white;border-color:#252337;background:repeating-linear-gradient(45deg,#8764cf 0 6px,#9574df 6px 12px);font-size:25px}
+.choosing button:not(.back){background:#fff1bc;border-color:#af6411}
+.foot{margin-top:20px}
+@media(max-width:650px){
+ #play,.box{padding:10px}
+ .cards,.people{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .packs button,.row button{padding:7px;font-size:13px}
+ .person,.person small,.turn small{font-size:12px}
+ .person{padding:4px 1px}
+ .turn{padding:6px}
+ .cards button{min-height:61px}
+ .cards span{font-size:25px}
+}

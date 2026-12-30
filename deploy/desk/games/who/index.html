@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>猜猜我是谁 · 派对游戏</title>
+<style>
+/* THEME */
+/* STYLE */
+</style>
+<main>
+ <header class="row"><a href="/">‹ 派对游戏</a><b>猜猜我是谁</b><button onclick="$('help').showModal()">玩法说明</button></header>
+ <div id="msg" role="alert"></div>
+ <div id="playerPanel">正在检查登录状态…</div>
+ <section id="playerLobby" hidden>
+  <div class="hero">
+   <div><h2>猜猜我是谁</h2><p>32 张图牌，只有自己的身份是个谜。</p></div>
+   <div class="steps"><b>🎙 提问</b> ↝ <b>翻牌</b> ↝ <b>猜题</b></div>
+  </div>
+  <div class="box">
+   <div class="row"><select id="type" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select>
+    <button class="gold" onclick="act('create',{public:$('type').value==='public'})">＋ 创建房间</button>
+    <button id="friendButton" onclick="showFriends()">好友清单</button></div>
+   <details id="byCode"><summary>房号加入</summary><form class="row" id="joinForm"><input required id="number" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="六位房号"><button>加入</button></form></details>
+  </div>
+  <div id="resume"></div>
+  <div class="row"><h2 id="listLabel">公共房</h2><button onclick="refresh()">刷新</button></div>
+  <div id="list"></div>
+ </section>
+ /* VOICEBAR */
+ <section id="play" hidden></section>
+</main>
+<dialog id="help"><h2>怎么玩？</h2>
+<p>2–8 人，房主选择一套 32 张图牌。每人头顶的身份都不同，你只能看见别人的。</p>
+<p>加入语音后开麦。轮到你时有 60 秒提问，比如“我会飞吗？”其他人用语音回答“是”或“否”。点击不可能的牌翻面，再点可以恢复，只有你能看到。</p>
+<p>点「猜题」再点一张正面牌直接提交。答对得开局人数对应的分数，本局继续帮别人回答。答错、跳过或超时都要等下一轮。全员猜中或房主提前结算后可再开一局，分数在房内累计。</p>
+<button id="finish" hidden>房主提前结算</button> <button onclick="$('help').close()">明白了</button></dialog>
+<script>
+/* SHARED */
+/* WHO */
+</script></html>

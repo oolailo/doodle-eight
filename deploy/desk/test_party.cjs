@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs')
 const js=fs.readFileSync(0,'utf8').split('<script>')[1].split('</script>')[0]
 const nodes={pencil:{content:{cloneNode:()=>node()}}},calls=[],timers=[],storage=new Map()
-nodes.relayArt={content:{cloneNode:()=>node()}}
+nodes.whoArt=nodes.relayArt={content:{cloneNode:()=>node()}}
 function node(){
  const fields={}
  return {isConnected:true,children:[],append(el){this.children.push(el)},
@@ -40,6 +40,7 @@ setImmediate(async()=>{
  assert.equal(settings.open,false)
  assert.equal(nodes.games.children[0].href,'/?game=draw')
  assert.equal(nodes.games.children[1].href,'/?game=relay')
+ assert.equal(nodes.games.children[2].href,'/?game=who')
  assert.match(nodes.friendButton.textContent,/2 条消息/)
  assert.deepEqual(timers.map(x=>x.ms),[12000])
  document.hidden=true

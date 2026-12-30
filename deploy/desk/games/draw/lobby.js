@@ -29,9 +29,9 @@ function lobbyMarkup(){
 }
 function friendContext(){
  return {session,watching:state?.watching,enterRoom(action,room){
-  if(!session&&room.game==='relay'){
+  if(!session&&['relay','who'].includes(room.game)){
    sessionStorage.setItem('party.follow',JSON.stringify({game:room.game,code:room.code,action,time:Date.now()}))
-   return location.assign('/?game=relay')
+   return location.assign('/?game='+room.game)
   }
   if(!busy&&!session&&room.game==='draw')send(action,{code:room.code})
  }}

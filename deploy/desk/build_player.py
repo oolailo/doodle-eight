@@ -34,7 +34,13 @@ board=source('games/relay/board.js').replace('/* PALETTE */','const '+palette).r
 relay_js='\n'.join([mix,board,source('games/relay/settings.js'),source('games/relay/game.js'),source('games/relay/end.js')])
 relay=template('games/relay/index.html').replace('/* STYLE */',source('games/relay/style.css')).replace('/* RELAY */',relay_js)
 home=template('party/home.html').replace('/* CATALOG */',json.dumps(catalog,ensure_ascii=False).replace('<',r'\u003c'))
-server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
+voice=h[h.index('let audio=null'):h.index("window.addEventListener('pagehide',()=>stopVoice())")]
+voice=voice.replace('code:session.code,key:session.key',"game:'who',code:session.code,key:session.key")
+bar=next(line for line in h.splitlines() if '<div id="voicebar"' in line)
+who_js='\n'.join([voice,source('games/who/game.js'),source('games/who/lobby.js')])
+who=template('games/who/index.html').replace('/* STYLE */',source('games/who/style.css')).replace('/* VOICEBAR */',bar).replace('/* WHO */',who_js)
+g=g[:g.index('def voice(req):')]+source('shared/voice.py')+g[g.index('# Sessions live'):]
+server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+source('games/who/server.py')+'\nWHO_PAGE='+repr(who)+'.encode()\n'+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
 g=g[:g.index('# Sessions live' if '# Sessions live' in g else 'class Handler(')]+server+g[g.index('class Handler('):]
 h=h[:h.index('function playerPanel(' if 'function playerPanel(' in h else 'function home()')]+shared+'\n'+source('games/draw/player.html')+'\n'+h[h.index('function home()'):]
 admin=(base/'admin.html').read_text(encoding='utf8')
@@ -243,7 +249,8 @@ by_level=[{}, {}, {}]
  g=g.replace("mail.wait_for(lambda:bool(unsettled or pending),4)", "mail.wait_for(lambda:bool(unsettled or pending or not banks),4)")
 if 'bankProbe' not in g:
  g=g.replace(" if 'bank' in d:load_bank", " if d.get('bankProbe'):return {'bankSize':sum(sizes.values())}\n if 'bank' in d:load_bank")
-data['version']=53
+g=g.replace('busy=relay_busy() or any(', 'busy=relay_busy() or who_busy() or any(')
+data['version']=54
 assert 'packs=' not in g and 'load_bank(d[' in g and 'bankSize' in g
 assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g
 if '  sync_categories(d)' not in g:
