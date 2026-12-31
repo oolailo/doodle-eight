@@ -15,7 +15,7 @@ function whoRanking(s,deck){
   const medal=['🥇','🥈','🥉'][p.place-1]
   return `<tr class="${p.id===s.me?'myRank':''}">
    <td aria-label="第${p.place}名">${medal||p.place}</td>
-   <td>${esc(p.nick)}${p.id===s.me?'（我）':''}<small>${p.points?'猜对':p.guessed?'猜错':'未猜'}</small></td>
+   <td>${esc(p.nick)}${p.id===s.me?'（我）':''}<small>${p.points?'✅ 猜对':p.guessed?'❌ 猜错':'未猜'}</small></td>
    <td><div>${art}</div>${name}</td><td><b>+${p.points}</b></td><td>${p.score}</td></tr>`
  }).join('')
  return `<section class="whoRanking"><h2>🏆 本局排行榜</h2>
@@ -24,10 +24,10 @@ function whoRanking(s,deck){
   <tbody>${rows}</tbody></table></section>`
 }
 function display(s){
- if(current?.stamp!==s.stamp)choosing=false
+ choosing=!!s.choosing&&s.me===s.turn
  if(session&&session.key!==s.me)stopVoice()
  if(s.deal&&!s.board&&current?.deal===s.deal)s.board=current.board
- if(s.phase==='play'&&current?.deal===s.deal&&current.flipRev>(s.flipRev||0)){
+ if(!choosing&&s.phase==='play'&&current?.deal===s.deal&&current.flipRev>(s.flipRev||0)){
   s.flips=current.flips
   s.flipRev=current.flipRev
  }
@@ -44,7 +44,8 @@ function display(s){
  $('play').dataset.last=last
  const people=s.players.map(p=>{
   const face=p.card==null?(wait?faces[p.seat]:'❓'):deck[p.card].join(' ')
-  return `<div class="person ${p===active?'active':''}"><strong>${face}</strong><span>${p===me?'我':esc(p.nick)}${p.voice?' 🎧':''}</span><small>${!p.online?'离线':wait?(p.ready?'已准备':'在座'):p.solved?'已猜中 · ':p.guessed?'已猜错 · ':''} ${p.score}分</small></div>`
+  const badge=p===active?(s.choosing?['locking','🎯 猜题中']:['asking','🎙 发言中']):p.solved?['right','✓ 猜对']:p.guessed?['wrong','✕ 猜错']:null
+  return `<div class="person ${p===active?'active':''}">${badge?`<b class="statusTag ${badge[0]}">${badge[1]}</b>`:'<b class="statusTag">等待</b>'}<strong>${face}</strong><span>${p===me?'我':esc(p.nick)}${p.voice?' 🎧':''}</span><small>${!p.online?'离线 · ':''} ${p.score}分</small></div>`
  }).join('')
  const selected=s.selected||s.decks.slice(s.deck,s.deck+1)
  const summary=selected.length===0?'暂无可用题库':selected.length===1?esc(selected[0]):selected.length===s.decks.length?'全部题库':selected.length+' 类题库'
@@ -69,8 +70,8 @@ function display(s){
   const can=s.decks.length>0&&s.players.length>=2&&s.players.every(p=>p===me||p.ready&&p.online)
   html+=`<div class="row"><button data-act="leave">离开房间</button><button class="gold" data-act="${s.host?'start':'ready'}" ${s.host&&!can?'disabled':''}>${s.host?(can?'开始游戏':'等待玩家准备'):me.ready?'取消准备':'准备'}</button></div>`
  }else if(play){
-  html+=`<div class="turn"><div class="row"><b>第 ${s.round} 轮 · ${mine?'轮到我':esc(active.nick)}提问</b><b id="seconds">${s.left}s</b></div>
-   <div class="row"><small>${choosing?'仅一次 · 点牌即提交':mine?'可多轮提问 · 仅猜一次':me.guessed?'本局已猜过 · 请帮忙回答':'请用语音回答是或否'}</small>${mine?'<button data-act="pass">跳过</button><button class="gold" data-act="choose">'+(choosing?'取消猜题':'猜题')+'</button>':''}</div></div>
+  html+=`<div class="turn">${s.finalTurn?'<div class="finalTurn" role="status">⏳ 最后一次提问和猜题 · 跳过或超时即结算</div>':''}<div class="row"><b>第 ${s.round} 轮 · ${mine?'我':esc(active.nick)}${s.choosing?' 🎯 猜题中':' 🎙 发言中'}</b><b id="seconds">${s.left}s</b></div>
+   <div class="row"><small class="${choosing?'guessTip':''}">${choosing?'点牌即提交，提交前可取消':s.choosing?'等待对方选牌':mine?(s.finalTurn?'请在倒计时内作答':'可多轮提问 · 仅猜一次'):me.guessed?'本局已猜过 · 请帮忙回答':'请用语音回答是或否'}</small>${choosing?'<button data-act="cancel">取消猜题</button>':mine?'<button data-act="pass">跳过</button><button class="gold" data-act="choose">猜题</button>':''}</div></div>
    <div class="row"><small>${esc(s.notice)}</small><small id="remaining">剩 ${deck.length-s.flips.length} / ${deck.length} 张</small></div>
    <div class="cards classic ${deck.length===10?'short':''} ${choosing?'choosing':''}">${deck.map(([pic,name],i)=>s.flips.includes(i)?
     `<button class="back" data-card="${i}" aria-label="恢复第${i+1}张" ${choosing?'disabled':''}>✦</button>`:
@@ -107,7 +108,11 @@ $('play').onclick=e=>{
  if(a==='settings')return openPacks()
  if(card!=null&&!choosing)return toggleLocalCard(b,+card)
  if(card!=null)return act('guess',{value:+card,deal:current.deal})
- if(a==='choose'){choosing=!choosing;return display(current)}
+ if(a==='choose'){
+  if(current.flips.length===current.board.length)return message(new Error('请先翻回至少一张牌'))
+  return act('choose')
+ }
+ if(a==='pass'&&current.finalTurn&&!confirm('跳过将直接结束本局，确定放弃最后一次猜题机会吗？'))return
  if(a==='leave'&&current.phase==='play'&&!confirm('暂离后计时继续，可从大厅返回。'))return
  if(a)act(a)
 }

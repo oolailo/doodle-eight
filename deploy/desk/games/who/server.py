@@ -64,7 +64,9 @@ def who_finish(r):
  r.update(phase='done',stamp=secrets.token_hex(8),ranking=rows)
 
 def who_turn(r,now):
- if all(p['guessed'] for p in r['people'].values()):
+ remaining=sum(not p['guessed'] for p in r['people'].values())
+ # A pass or timeout must not cycle back to the sole remaining player.
+ if not remaining or r['final_turn']:
   who_finish(r)
   return
  while True:
@@ -73,7 +75,7 @@ def who_turn(r,now):
    r['turn']=0
    r['round']+=1
   if not r['people'][r['order'][r['turn']]]['guessed']:break
- r.update(deadline=now+60,stamp=secrets.token_hex(8))
+ r.update(final_turn=remaining==1,choosing=False,deadline=now+60,stamp=secrets.token_hex(8))
 
 def who_game(req,d):
  _,user=player_identity(req)
@@ -110,7 +112,7 @@ def who_game(req,d):
   rev,values=d['flipRev'],d.get('flips')
   require(type(rev)==int and 0<rev<2**53 and isinstance(values,list) and len(values)<=len(r['board'])
           and all(type(i)==int and 0<=i<len(r['board']) for i in values),'翻牌数据无效')
-  if rev>me['flipRev']:
+  if rev>me['flipRev'] and not (r['choosing'] and r['order'][r['turn']]==user):
    me.update(flips=set(values),flipRev=rev)
  if a=='leave':
   peer=voice_peers.pop(('who:'+code,me['id']),None)
@@ -141,7 +143,7 @@ def who_game(req,d):
     r['pack_names']=list(who_decks)
     cards=rng.sample(range(len(r['board'])),len(order))
     for u,card in zip(order,cards):ps[u].update(start_score=ps[u]['score'],card=card,guessed=False,solved=False,flips=set(),flipRev=0)
-    r.update(phase='play',order=order,turn=-1,round=1,notice='',deal=secrets.token_hex(8))
+    r.update(phase='play',order=order,final_turn=False,turn=-1,round=1,notice='',deal=secrets.token_hex(8))
     who_turn(r,now)
  elif a=='again':
   require(host and r['phase']=='done','请等待结算')
@@ -155,6 +157,7 @@ def who_game(req,d):
   mine=r['order'][r['turn']]==user
   v=d.get('value')
   if a=='flip':
+   require(not (mine and r['choosing']),'请先取消猜题再翻牌')
    require(d.get('deal')==r['deal'] and type(v)==int and 0<=v<len(r['board']),'牌局已变化')
    me['flips'].symmetric_difference_update({v})
    me['flipRev']+=1
@@ -163,9 +166,17 @@ def who_game(req,d):
    if a=='end':
     require(host,'仅房主可结束')
     who_finish(r)
+   elif a=='cancel':
+    require(mine and r['choosing'],'当前不能取消猜题')
+    r.update(choosing=False,stamp=secrets.token_hex(8),notice=me['nick']+' 继续发言')
+   elif a=='choose':
+    require(mine and not r['choosing'],'当前不能确认猜题')
+    require(len(me['flips'])<len(r['board']),'请先翻回至少一张牌')
+    r.update(choosing=True,stamp=secrets.token_hex(8),notice=me['nick']+' 正在猜题')
    else:
     require(mine,'还没轮到你')
     require(a in ('guess','pass'),'操作无效')
+    require((a=='guess')==r['choosing'],'请先点猜题' if a=='guess' else '请先取消猜题再跳过')
     result='跳过'
     if a=='guess':
      require(type(v)==int and 0<=v<len(r['board']) and v not in me['flips'],'请先翻回这张牌')
@@ -174,8 +185,11 @@ def who_game(req,d):
      me['solved']=v==me['card']
      result='答错，本局机会已用完'
      if me['solved']:
-      me['score']+=len(ps)
-      result='猜对了！ +'+str(len(ps))+' 分'
+      # The current player is already included in the correct-answer count.
+      place=sum(p['solved'] for p in ps.values())
+      points=len(r['order'])-place+1
+      me['score']+=points
+      result=f'第{place}个猜对！ +{points} 分'
     r['notice']=me['nick']+' · '+result
     who_turn(r,now)
  phase=r['phase']
@@ -196,6 +210,6 @@ def who_game(req,d):
   state['deal']=r['deal']
   if d.get('known')!=r['deal']:state['board']=r['board']
  if phase=='play':
-  state.update(turn=ps[r['order'][r['turn']]]['id'],round=r['round'],deal=r['deal'],flips=sorted(me['flips']),flipRev=me['flipRev'],
+  state.update(finalTurn=r['final_turn'],choosing=r['choosing'],turn=ps[r['order'][r['turn']]]['id'],round=r['round'],deal=r['deal'],flips=sorted(me['flips']),flipRev=me['flipRev'],
                left=int(r['deadline']-now+.999),notice=r['notice'])
  return state

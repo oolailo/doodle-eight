@@ -64,16 +64,29 @@ def exercise(g,n):
  assert act(1)['turn']==s['players'][1]['id']
  for i in range(1,n):act(i,'pass',stamp=act(i)['stamp'])
  assert act(0)['round']==3
- act(0,'guess',stamp=act(0)['stamp'],value=cards[1])
+ reject(0,'guess',stamp=act(0)['stamp'],value=cards[1])
+ reject(1,'choose',stamp=act(0)['stamp'])
+ locked=act(0,'choose',stamp=act(0)['stamp'])
+ assert act(1)['choosing'] and act(0,'join')['choosing']
+ for action in ('pass','choose'):reject(0,action,stamp=locked['stamp'])
+ reject(0,'flip',deal=s['deal'],value=0)
+ reject(1,'cancel',stamp=locked['stamp'])
+ deadline=r['deadline']
+ resumed=act(0,'cancel',stamp=locked['stamp'])
+ assert not act(1)['choosing'] and not resumed['players'][0]['guessed'] and r['deadline']==deadline
+ reject(0,'guess',stamp=locked['stamp'],value=cards[1])
+ locked=act(0,'choose',stamp=resumed['stamp'])
+ act(0,'guess',stamp=locked['stamp'],value=cards[1])
  assert act(0,'join')['players'][0]['guessed']
- for i in range(1,n):act(i,'pass',stamp=act(i)['stamp'])
- assert act(1)['round']==4 and act(1)['turn']==s['players'][1]['id']
+ if n>2:
+  for i in range(1,n):act(i,'pass',stamp=act(i)['stamp'])
+  assert act(1)['round']==4 and act(1)['turn']==s['players'][1]['id']
  reject(0,'guess',stamp=act(0)['stamp'],value=cards[0])
  for i in range(1,n):
-  end=act(i,'guess',stamp=act(i)['stamp'],value=cards[i])
- assert end['phase']=='done' and [p['score'] for p in end['players']]==[0]+[n]*(n-1)
- assert [p['place'] for p in end['ranking']]==[1]*(n-1)+[n]
- assert [p['points'] for p in end['ranking']]==[n]*(n-1)+[0]
+  end=act(i,'guess',stamp=act(i,'choose',stamp=act(i)['stamp'])['stamp'],value=cards[i])
+ assert end['phase']=='done' and [p['score'] for p in end['players']]==[0]+list(range(n,1,-1))
+ assert [p['place'] for p in end['ranking']]==list(range(1,n+1))
+ assert [p['points'] for p in end['ranking']]==list(range(n,1,-1))+[0]
  assert act(1)['ranking']==end['ranking']
  assert 'ranking' not in s
  assert act(0,'again')['phase']=='wait'
@@ -81,10 +94,20 @@ def exercise(g,n):
  assert not any(p['guessed'] for p in act(0,'start')['players'])
  for i in range(n):
   wrong=(r['people']['user'+str(i)]['card']+1)%32
-  end=act(i,'guess',stamp=act(i)['stamp'],value=wrong)
+  end=act(i,'guess',stamp=act(i,'choose',stamp=act(i)['stamp'])['stamp'],value=wrong)
  assert end['phase']=='done' and all(p['guessed'] and not p['solved'] for p in end['players'])
  assert all(p['place']==1 and p['points']==0 for p in end['ranking'])
- assert sum(p['score'] for p in end['ranking'])==n*(n-1)
+ assert sum(p['score'] for p in end['ranking'])==sum(range(2,n+1))
+ # Start fresh after a mixed round and an all-wrong round.
+ act(0,'again')
+ for i in range(1,n):act(i,'ready')
+ state=act(0,'start')
+ for i in range(n):
+  pick=act(i,'choose',stamp=state['stamp'])
+  state=act(i,'guess',stamp=pick['stamp'],value=r['people']['user'+str(i)]['card'])
+  if i<n-1:assert f'+{n-i} 分' in state['notice']
+ assert [p['points'] for p in state['ranking']]==list(range(n,0,-1))
+ assert sum(p['score'] for p in state['ranking'])==n*(n+1)-1
  for name,size in [('测试2',10),('测试3',32),('测试4',32),('测试5',32),('测试6',32),('测试7',32),('测试8',32),('测试9',32)]:
   act(0,'again')
   act(0,'deck',value=name)
@@ -98,6 +121,33 @@ def exercise(g,n):
   reject(0,'guess',stamp=s['stamp'],value=size)
   result=act(0,'end',stamp=s['stamp'])
   assert result['board']==s['board'] and all(not p['guessed'] for p in result['ranking'])
+ act(0,'again')
+ for i in range(1,n):act(i,'ready')
+ started=act(0,'start')
+ act(0,'choose',stamp=started['stamp'])
+ r['deadline']=time.monotonic()-1
+ timed=act(1)
+ assert not timed['players'][0]['guessed'] and not timed['choosing']
+ result=act(0,'end',stamp=timed['stamp'])
+ for skip in (True,False):
+  act(0,'again')
+  for i in range(1,n):act(i,'ready')
+  state=act(0,'start')
+  assert not state['finalTurn']
+  for i in range(n-1):
+   state=act(i,'guess',stamp=act(i,'choose',stamp=state['stamp'])['stamp'],value=0)
+  assert state['finalTurn'] and state['left']==60 and state['turn']==state['players'][-1]['id']
+  deadline=r['deadline']
+  last=act(n-1,'choose',stamp=state['stamp'])
+  assert act(n-1,'join')['finalTurn'] and r['deadline']==deadline
+  if skip:
+   resumed=act(n-1,'cancel',stamp=last['stamp'])
+   result=act(n-1,'pass',stamp=resumed['stamp'])
+  else:
+   r['deadline']=time.monotonic()-1
+   result=act(0)
+  assert result['phase']=='done' and not result['players'][-1]['guessed']
+  assert sum(not p['guessed'] for p in result['ranking'])==1
  act(1,'leave')
  assert act(0)['ranking']==result['ranking']
  del g['who_rooms'][code]
