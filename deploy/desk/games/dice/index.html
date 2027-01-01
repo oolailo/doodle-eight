@@ -31,8 +31,8 @@
 <dialog id="help" aria-labelledby="ruleTitle">
  <div class="row"><h2 id="ruleTitle">🎲 大小规则表</h2><button onclick="$('help').close()">关闭</button></div>
  <p>每人先摇 6 颗，点选要计分的骰子。每颗都要参与组合，有多种算法时可以切换。选择「收分」结束本轮，或暂存分数，重投其余骰子。</p>
- <p><b>每颗骰子本轮只计一次。</b>已计分的骰子锁定，不能跨次拼组合。重投不限次数，六颗全部计分就自动收分。</p>
- <p><b>爆骰：</b>新摇出的骰子完全无法得分，本轮暂存分清零并结束，之前轮次不受影响。</p> <p><b>手机摇一摇：</b>开启后，第一次摇动手机投出六颗骰子。之后先选好计分组合，再摇手机重投剩余骰子。</p>
+ <p><b>满骰重投：</b>已计分的骰子锁定，不能跨次拼组合。一次或分次凑满六颗后，可以收分，也可以保留暂存分，重新投出全部六颗。满骰次数不限。</p>
+ <p><b>爆骰：</b>新摇出的骰子完全无法得分，本轮暂存分清零并结束，之前轮次不受影响。</p> <p><b>手机摇一摇：</b>开启后，第一次摇动手机投出六颗骰子。之后先选好计分组合，再摇手机重投剩余骰子，满骰时重投全部六颗。</p>
  <table><thead><tr><th>点数</th><th>单颗</th><th>三同</th><th>四同</th><th>五同</th><th>六同</th></tr></thead>
  <tbody id="values"></tbody></table>
  <div class="straights"><b data-run="1"></b><strong>500 分</strong><b data-run="2"></b><strong>750 分</strong><b data-run="1" data-length="6"></b><strong>1500 分</strong></div>

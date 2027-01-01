@@ -53,15 +53,24 @@ def exercise(g,n):
     reject(i,'confirm',rolls=2,indices=[0,1])
     reject(i,'roll',rolls=1,indices=[1])
     if rnd==1:
-     for k in range(1,6):
-      result=throw([1]*(5-k),k+1,[k])
-     earned=600
+     for k in range(1,5):
+      throw([1]*(5-k),k+1,[k])
+     hot=throw([1,2,3,4,5,6],6,[5])
+     assert hot['locked']==0 and hot['points']==600 and hot['rolls']==7
+     assert act(i,'join')['hand']==[1,2,3,4,5,6]
+     reject(i,'roll',rolls=6,indices=[5])
+     hot=throw([2,2,2,6,6,6],7,list(range(6)))
+     assert hot['points']==2100 and hot['locked']==0
+     result=act(i,'confirm',rolls=8,indices=list(range(6)))
+     earned=2900
     else:
      result=throw([2,2,3,4],2,[1])
      assert result['players'][0]['bust'] and result['points']==0
      earned=0
    elif i==1 and rnd==2:
-    result=throw([2,3,6],1,[0,1,2])
+    throw([2,2,2],1,[0,1,2])
+    result=throw([2,2,3,3,4,6],2,[3,4,5])
+    assert room['people']['dice1']['bust']
     earned=0
    else:
     result=act(i,'confirm',rolls=1,indices=[0,1,2],choice=i%2)

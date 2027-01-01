@@ -51,12 +51,12 @@ function scoringControls(s){
  const choice=plans?`<select id="plan" aria-label="选择计分方式">${plans.map(([points,label],i)=>`<option value="${i}">${label}　+${points} 分</option>`).join('')}</select>`:
   '<span>'+(selected.size?'所选骰子无法全部计分，请重新选择':'点选要计分的骰子，或选择推荐组合')+'</span>'
  return `<div class="pick">${choice}</div><div class="controls">
- ${action('best','推荐',false,'')}${left>0?action('roll','暂存并重投 '+left+' 颗',!plans,'mint'):''}
+ ${action('best','推荐',false,'')}${action('roll',left?'暂存并重投 '+left+' 颗':'满骰重投 6 颗',!plans,'mint')}
  ${action('confirm','收分'+(plans?' '+(s.points+plans[0][0]):''),!plans)}</div>`
 }
 function playArea(s,me){
  const can=!me.confirmed&&s.rolls>0
- const hint=me.bust?'💥 爆骰！本轮清零':me.confirmed?'已收分，等待其他玩家':!s.rolls?'摇出你的六颗骰子':'选中计分 · 锁定后不可再用'
+ const hint=me.bust?'💥 爆骰！本轮清零':me.confirmed?'已收分，等待其他玩家':!s.rolls?'摇出你的六颗骰子':'选骰计分 · 满骰可重投六颗'
  const controls=me.confirmed?'<p>等待全员完成后开骰</p>':can?scoringControls(s):'<div class="controls">'+action('roll','🎲 摇骰子')+'</div>'
  return `<div class="row"><b>第 ${s.round} / ${s.rounds} 轮</b><small class="confirmedCount">${confirmedCount(s)}</small></div>
  <div class="felt"><div class="score" aria-live="polite">${s.rolls?(me.confirmed?'本轮得分':'暂存分')+'<strong>'+s.points+' 分</strong>':'✦ 我的骰盅 ✦'}</div>
@@ -89,7 +89,7 @@ function results(s){
  const totals=[...rows].sort((a,b)=>b.score-a.score)
  const best=done?totals:rows,field=done?'score':'points'
  const leaders=best.filter(p=>p[field]===best[0][field]).map(p=>esc(p.nick)).join('、')
- const reveal=`<h2>第 ${s.round} 轮开骰</h2>${rows.map(p=>`<div class="result"><b>${esc(p.nick)}</b><span class="miniHand">${p.hand.map(symbol).join('')}</span><b>+${p.points}</b><small>${esc(p.label)}</small></div>`).join('')}`
+ const reveal=`<h2>第 ${s.round} 轮开骰</h2><div class="revealRows">${rows.map(p=>`<div class="result"><b>${esc(p.nick)}</b><span class="miniHand">${p.hand.map(symbol).join('')}</span><b>+${p.points}</b><small>${esc(p.label)}</small></div>`).join('')}</div>`
  const table=scoreTable(s,totals)
  return `<div class="victory"><b>${done?'👑 骰子王':'第 '+s.round+' 轮 · 领先'}</b><h2>${leaders}</h2>${done?'总分 ':''}${best[0][field]} 分</div>
  ${done?table+reveal:reveal+table}
@@ -182,7 +182,7 @@ function syncShake(){
  if(!button)return
  button.setAttribute('aria-pressed',String(shakeOn))
  button.textContent=shakeOn?'✓ 摇一摇已开':'开启摇一摇'
- $('shakeNote').textContent=motionNote||(!current.rolls?'摇动手机投出六颗骰子':shakeOn?'选中后摇手机，点开关可关闭':'选中计分，重投其余')
+ $('shakeNote').textContent=motionNote||(!current.rolls?'摇动手机投出六颗骰子':shakeOn?'选中后摇手机，点开关可关闭':'选好组合后摇动重投')
  if(shakeOn&&!document.hidden)window.addEventListener('devicemotion',onMotion)
 }
 async function toggleShake(){
@@ -208,7 +208,7 @@ function onMotion(e){
  if(!shakeOn||document.hidden||pending||rolling||now<blockedUntil||
     document.querySelector('dialog[open]')||current?.phase!=='play'||
     current.players.find(p=>p.id===current.me)?.confirmed)return resetMotion()
- if(current.rolls>0&&(!selected.size||!$('plan')||(current.locked|planMask())===63))return resetMotion()
+ if(current.rolls>0&&(!selected.size||!$('plan')))return resetMotion()
  const a=e.accelerationIncludingGravity||e.acceleration
  if(!a)return
  const sample=[a.x,a.y,a.z]

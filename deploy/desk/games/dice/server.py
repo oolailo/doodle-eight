@@ -133,9 +133,11 @@ def dice_game(req,d):
     me['locked']|=mask
     me['points']+=points
     me['groups'].append(label)
-    if a=='confirm' or me['locked']==63:
+    if a=='confirm':
      me.update(confirmed=True,options={})
-    else:dice_throw(me)
+    else:
+     if me['locked']==63:me['locked']=0
+     dice_throw(me)
    if all(p['confirmed'] for p in ps.values()):dice_reveal(r)
   elif a=='next':
    require(host and phase=='reveal','请等待房主开始下一轮')
