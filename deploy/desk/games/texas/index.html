@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>德克萨斯 · 派对游戏</title>
+<style>
+/* THEME */
+/* STYLE */
+</style>
+<main>
+ <header class="row"><a href="/">‹ 派对游戏</a><b>德克萨斯</b><button onclick="$('help').showModal()">玩法说明</button></header>
+ <div id="msg" role="alert"></div>
+ <div id="playerPanel">正在检查登录状态…</div>
+ <section id="playerLobby" hidden>
+  <div class="hero">
+   <div class="emblem" aria-hidden="true">♠ ♥</div><div><h2>德克萨斯</h2><p>两张底牌，五张公共牌，争夺底池</p></div>
+   <div class="steps"><b>翻牌</b> ✦ <b>转牌</b> ✦ <b>河牌</b></div>
+  </div>
+  <div class="box">
+   <div class="row"><select id="type" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select>
+    <button class="gold" onclick="act('create',{public:$('type').value==='public'})">＋ 创建房间</button>
+    <button id="friendButton" onclick="showFriends()">好友清单</button></div>
+   <details id="byCode"><summary>房号加入</summary><form class="row" id="joinForm"><input required id="number" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="六位房号"><button>加入</button></form></details>
+  </div>
+  <div id="resume"></div>
+  <div class="row"><h2 id="listLabel">公共房</h2><button onclick="refresh()">刷新</button></div>
+  <div id="list"></div>
+ </section>
+ <section id="play" hidden></section>
+</main>
+<dialog id="help" aria-labelledby="ruleTitle">
+ <div class="row"><h2 id="ruleTitle">♠ 德州扑克</h2><button onclick="$('help').close()">关闭</button></div>
+ <p>2–8 人，每人 1,000 虚拟筹码，仅用于本桌排名。小盲 5，大盲 10，庄家每手轮换。两人时庄家下小盲。</p>
+ <p>每人两张底牌。翻牌前从大盲下家开始，之后依次发出 3、1、1 张公共牌，每轮从庄家左侧开始。每次行动 30 秒，超时自动过牌，需跟注时自动弃牌。</p>
+ <p>加注金额指本轮下注总额。筹码不足可以全下，按各自投入分池结算。所有对手弃牌时直接获胜，无需亮牌。</p>
+ <p>从七张牌任选最强五张。由强到弱为同花顺、四条、葫芦、同花、顺子、三条、两对、一对、高牌。A 可作 1 组成 A2345。相同牌力平分，零头从庄家左侧起分。</p>
+ <p>筹码用完后可继续观战。打完约定手数或仅剩一人有筹码时，按筹码排名。</p>
+</dialog>
+<script>
+/* SHARED */
+/* TEXAS */
+</script></html>

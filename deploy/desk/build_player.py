@@ -40,11 +40,14 @@ bar=next(line for line in h.splitlines() if '<div id="voicebar"' in line)
 who_js='\n'.join([voice,source('games/who/game.js'),source('games/who/lobby.js'),source('shared/room_lobby.js')])
 who=template('games/who/index.html').replace('/* STYLE */',source('games/who/style.css')).replace('/* VOICEBAR */',bar).replace('/* WHO */',who_js)
 g=g[:g.index('def voice(req):')]+source('shared/voice.py')+g[g.index('# Sessions live'):]
+texas_js=source('games/texas/game.js')+'\n'+source('shared/room_lobby.js')
+texas=template('games/texas/index.html').replace('/* STYLE */',source('games/texas/style.css')).replace('/* TEXAS */',texas_js)
+texas_server=source('games/texas/server.py')+'\nTEXAS_PAGE='+repr(texas)+'.encode()\n'
 dice_js=source('games/dice/game.js')+'\n'+source('shared/room_lobby.js')
 dice=template('games/dice/index.html').replace('/* STYLE */',source('games/dice/style.css')).replace('/* DICE */',dice_js)
 dice_server=source('games/dice/server.py')+'\nDICE_PAGE='+repr(dice)+'.encode()\n'
 who_server=source('shared/rooms.py')+'\n'+source('games/who/catalog.py')+'\n'+source('games/who/server.py')
-server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+who_server+'\nWHO_PAGE='+repr(who)+'.encode()\n'+dice_server+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
+server=source('users/account.py')+'\n'+source('games/draw/player.py')+'\n'+source('shared/words.py')+'\n'+source('games/relay/server.py')+'\nRELAY_PAGE='+repr(relay)+'.encode()\n'+who_server+'\nWHO_PAGE='+repr(who)+'.encode()\n'+dice_server+texas_server+source('party/routes.py')+'\nPARTY_HOME='+repr(home)+'.encode()\n'
 g=g[:g.index('# Sessions live' if '# Sessions live' in g else 'class Handler(')]+server+g[g.index('class Handler('):]
 h=h[:h.index('function playerPanel(' if 'function playerPanel(' in h else 'function home()')]+shared+'\n'+source('games/draw/player.html')+'\n'+h[h.index('function home()'):]
 admin=(base/'admin.html').read_text(encoding='utf8')
@@ -266,8 +269,9 @@ if "if 'whoReply' in d:" not in g:
    if box:box[1]=d['value'];mail.notify_all()
   return {'ok':True}
  if 'whoChunk' in d:""")
+g=g.replace('or dice_busy() or any(', 'or dice_busy() or texas_busy() or any(')
 g=g.replace('or who_busy() or any(', 'or who_busy() or dice_busy() or any(')
-data['version']=64
+data['version']=65
 assert "'category_state','who_admin'" in g and 'whoChunk' in g
 assert 'packs=' not in g and 'load_bank(d[' in g and 'bankSize' in g
 assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g

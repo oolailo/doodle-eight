@@ -1,0 +1,51 @@
+main{max-width:780px;margin:18px auto 40px}
+header b{font-size:clamp(17px,4vw,24px)}
+header a{font-weight:bold;text-decoration:none;color:#6246b3}
+button,select{padding:8px 12px;font-size:14px;font-weight:750}
+button:disabled{cursor:default}
+button:disabled{opacity:.55}
+select{background:white;border:2px solid;border-radius:12px}
+.gold{background:#ffd34e}.mint{background:#a5efdb}
+.hero,.box,.card,#play{border:2px solid;border-radius:20px;box-shadow:3px 4px #252337;padding:16px;margin:16px 0;background:#fffef9}
+.hero{text-align:center;background:#a0e7c6;padding:22px;border-radius:18px}
+.hero h2{font-size:32px}.hero p{color:#483138}
+.steps{font-weight:bold}.emblem{font:64px/1 system-ui;transform:rotate(-7deg)}
+#number{flex:1;width:100px}
+summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
+.title{padding-bottom:12px;border-bottom:2px dashed #ded4ba;margin-bottom:16px;font-size:19px}
+.settings{background:#eee8ff;padding:10px;border-radius:14px;margin:12px 0}
+.roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:18px 0}
+.player{display:grid;text-align:center;background:#f1ecff;padding:9px 4px;border-radius:12px;font-size:14px}
+.player b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.player small{font-size:12px}
+.self{background:#fff0b4}
+.felt{margin:14px 0;border:5px solid #30233a;border-radius:26px;background:radial-gradient(ellipse at 50% 32%,#248574,#0a4b48);box-shadow:inset 0 0 0 3px #e7ae5d,inset 0 0 0 8px #113c3c,inset 0 0 30px #001e26;color:white;padding:24px 0;text-align:center}
+.emblem{color:#174a42}
+.primary{width:100%;background:#ffd34e;padding:12px}
+.coral{background:#ffac93}
+.title b,.moves b,.potResult,.rank b{overflow-wrap:anywhere}
+.felt{padding:12px 6px;margin:10px 0}
+.pot{color:#fff3bd;font-size:14px}.pot b{font-size:21px}
+.cards,.pocket,.buttons,#raiseForm{display:flex;align-items:center;justify-content:center;gap:6px}
+.cards{margin:7px 0}
+.poker{display:grid;place-content:center;background:#fffef6;color:#222136;font:bold clamp(19px,5.5vw,29px)/1 system-ui;width:clamp(36px,12vw,68px);aspect-ratio:5/7;box-shadow:0 3px #16332b;border-radius:8px;text-align:center}
+.poker em{font-style:normal}.red{color:#c52e42}
+.blank{background:#053c383d;box-shadow:none;border:1px dashed #ffffff70}
+.pocket{border-top:1px solid #ffffff55;margin:8px auto 0;max-width:355px;gap:18px;font-size:14px;text-align:left}
+.pocket .poker{border:2px solid #ffd34e}
+.mini .poker{width:30px;font-size:16px;box-shadow:0 1px #aaa}
+.moves,.potResult{background:#eee8ff;border-radius:12px;padding:9px;margin:6px 0}
+#clock,.award{color:#6644b5}
+.buttons,#raiseForm{margin-top:9px}
+.buttons button{flex:1;padding:10px 4px}
+#amount{flex:1;min-width:0;margin:0;padding:6px;font-size:16px}
+.roster{margin:12px 0}
+.player{align-content:center;min-width:0;overflow:hidden}
+.active{outline:2px solid #176452;background:#b8f3d6}
+.out{background:#eee;color:#625e6b}
+.rank,.foot{padding:10px 0;border-top:1px dashed #ccc}
+.foot{margin-top:16px}
+@media(max-width:560px){
+.roster{grid-template-columns:repeat(2,minmax(0,1fr))}
+#play,.box{padding:10px}.title{font-size:16px;margin-bottom:8px}
+button,select{font-size:13px;padding:9px 7px}.player{padding:6px 4px;font-size:13px}
+}
