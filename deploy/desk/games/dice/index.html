@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>谁是骰子王 · 派对游戏</title>
+<style>
+/* THEME */
+/* STYLE */
+</style>
+<main>
+ <header class="row"><a href="/">‹ 派对游戏</a><b>谁是骰子王</b><button onclick="$('help').showModal()">大小规则表</button></header>
+ <div id="msg" role="alert"></div>
+ <div id="playerPanel">正在检查登录状态…</div>
+ <section id="playerLobby" hidden>
+  <div class="hero">
+   <div class="emblem" aria-hidden="true">⚄ ⚂</div><div><h2>谁是骰子王</h2><p>五颗骰子，两次重投。全员锁定，一起揭晓！</p></div>
+   <div class="steps"><b>摇骰</b> ✦ <b>选骰重投</b> ✦ <b>比大小</b></div>
+  </div>
+  <div class="box">
+   <div class="row"><select id="type" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select>
+    <button class="gold" onclick="act('create',{public:$('type').value==='public'})">＋ 创建房间</button>
+    <button id="friendButton" onclick="showFriends()">好友清单</button></div>
+   <details id="byCode"><summary>房号加入</summary><form class="row" id="joinForm"><input required id="number" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="六位房号"><button>加入</button></form></details>
+  </div>
+  <div id="resume"></div>
+  <div class="row"><h2 id="listLabel">公共房</h2><button onclick="refresh()">刷新</button></div>
+  <div id="list"></div>
+ </section>
+ <section id="play" hidden></section>
+</main>
+<dialog id="help" aria-labelledby="ruleTitle">
+ <div class="row"><h2 id="ruleTitle">🎲 大小规则表</h2><button onclick="$('help').close()">关闭</button></div>
+ <p>2–8 人，各自摇 5 颗骰子。点选任意 1–5 颗重投，最多两次，也可以提前确认。全员确认后同时亮骰。</p>
+ <table><thead><tr><th>点数</th><th>单颗</th><th>三同</th><th>四同</th><th>五同</th></tr></thead>
+ <tbody id="values"></tbody></table>
+ <div class="straights"><b data-run="1"></b><strong>500 分</strong><b data-run="2"></b><strong>750 分</strong></div>
+ <p>只算最终骰面。顺子单独计分，其他组合可相加，每颗只计一次。比如三个 2、一个 1、一个 5，共 200 + 100 + 50 = 350 分。</p>
+ <p>每轮按得分比大小，整局累计分最高者获胜，同分并列。房主在每轮亮骰后开始下一轮。</p>
+</dialog>
+<script>
+/* SHARED */
+/* DICE */
+</script></html>

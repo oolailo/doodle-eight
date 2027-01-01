@@ -14,6 +14,7 @@
 .go{display:inline-block;border:2px solid;border-radius:14px;background:white}
 @media(max-width:500px){.game svg{width:32%}#playerPanel b{width:100%}button{font-size:14px}}
 .game[href="/?game=who"]{background:#d8c6ff}
+.game[href="/?game=dice"]{background:#ffac93}
 </style>
 <main>
  <h1><span>派</span><span>对</span><span>游</span><span>戏</span></h1>
@@ -42,6 +43,11 @@
   <path d="M199 123l5 14 14 5-14 5-5 14-5-14-14-5 14-5Z" fill="#fff"/>
  </svg>
 </template>
+<template id="diceArt"><svg viewBox="0 0 200 170" stroke="#252337" stroke-width="5" fill="#fffdf2" stroke-linejoin="round">
+<g transform="rotate(-14 65 96)"><rect x="22" y="57" width="87" height="87" rx="18"/><path d="M24 124Q25 148 44 148H90Q109 148 109 124" fill="#dfd2bb"/>
+<circle cx="65" cy="100" r="15" fill="#fc6348"/></g>
+<g transform="rotate(15 137 97)"><rect x="92" y="59" width="87" height="87" rx="18"/><g fill="#252337"><circle cx="113" cy="80" r="6"/><circle cx="157" cy="80" r="6"/><circle cx="135" cy="102" r="6"/><circle cx="113" cy="124" r="6"/><circle cx="157" cy="124" r="6"/></g></g>
+<path d="M72 53 62 18 87 31 103 7 118 31 145 18 134 53Z" fill="#ffd343"/></svg></template>
 <template id="whoArt"><svg viewBox="0 0 180 150" fill="white" stroke="#252337" stroke-width="4"><rect x="23" y="19" width="89" height="116" rx="13" transform="rotate(-13 68 77)" fill="#ffcc45"/><rect x="66" y="14" width="92" height="120" rx="13" transform="rotate(12 112 74)"/><text x="112" y="100" font-size="83" text-anchor="middle" fill="#9460eb" transform="rotate(12 112 74)">?</text><circle cx="41" cy="68" r="6" fill="#252337"/><path d="M34 90 Q50 104 59 86" fill="none"/></svg></template>
 <template id="relayArt">
  <svg viewBox="0 0 200 200" fill="#fff" stroke="#252337" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
