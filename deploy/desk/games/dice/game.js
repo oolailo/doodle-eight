@@ -64,7 +64,7 @@ function playArea(s,me){
  <div class="hint">${hint}</div></div>
  ${s.label&&!me.bust?'<small>已计分 · '+esc(s.label)+'</small>':''}
  <div id="choices">${controls}</div>
- ${can&&navigator.maxTouchPoints?'<div class="shakeBar"><button id="shake" data-act="shake" aria-pressed="false">摇一摇重投</button><small id="shakeNote" role="status"></small></div>':''}
+ ${!me.confirmed&&navigator.maxTouchPoints?'<div class="shakeBar"><button id="shake" data-act="shake" aria-pressed="false">开启摇一摇</button><small id="shakeNote" role="status"></small></div>':''}
  ${roster(s,false)}`
 }
 function scoreTable(s,totals){
@@ -181,8 +181,8 @@ function syncShake(){
  const button=$('shake')
  if(!button)return
  button.setAttribute('aria-pressed',String(shakeOn))
- button.textContent=shakeOn?'✓ 摇一摇已开':'摇一摇重投'
- $('shakeNote').textContent=motionNote||(shakeOn?'选中后摇手机，点开关可关闭':'选中计分，重投其余')
+ button.textContent=shakeOn?'✓ 摇一摇已开':'开启摇一摇'
+ $('shakeNote').textContent=motionNote||(!current.rolls?'摇动手机投出六颗骰子':shakeOn?'选中后摇手机，点开关可关闭':'选中计分，重投其余')
  if(shakeOn&&!document.hidden)window.addEventListener('devicemotion',onMotion)
 }
 async function toggleShake(){
@@ -190,7 +190,7 @@ async function toggleShake(){
  if(shakeOn)return stopShake()
  const Motion=window.DeviceMotionEvent
  if(!window.isSecureContext||!Motion){
-  motionNote=window.isSecureContext?'浏览器不支持，请点按钮重投':'请通过 HTTPS 开启摇一摇'
+  motionNote=window.isSecureContext?'浏览器不支持，请点按钮投骰':'请通过 HTTPS 开启摇一摇'
   return syncShake()
  }
  askingMotion=true
@@ -199,15 +199,16 @@ async function toggleShake(){
   const allowed=!Motion.requestPermission||await Motion.requestPermission()==='granted'
   if(current?.code!==code||!$('shake'))return
   shakeOn=allowed
-  motionNote=allowed?'':'未授权，请点按钮重投'
- }catch{motionNote='无法获取运动权限，请点按钮重投'}
+  motionNote=allowed?'':'未授权，请点按钮投骰'
+ }catch{motionNote='无法获取运动权限，请点按钮投骰'}
  finally{askingMotion=false;syncShake()}
 }
 function onMotion(e){
  const now=performance.now()
- if(!shakeOn||document.hidden||pending||rolling||!selected.size||now<blockedUntil||
-    document.querySelector('dialog[open]')||current?.phase!=='play'||current.rolls<1||
-    !$('plan')||(current.locked|planMask())===63||current.players.find(p=>p.id===current.me)?.confirmed)return resetMotion()
+ if(!shakeOn||document.hidden||pending||rolling||now<blockedUntil||
+    document.querySelector('dialog[open]')||current?.phase!=='play'||
+    current.players.find(p=>p.id===current.me)?.confirmed)return resetMotion()
+ if(current.rolls>0&&(!selected.size||!$('plan')||(current.locked|planMask())===63))return resetMotion()
  const a=e.accelerationIncludingGravity||e.acceleration
  if(!a)return
  const sample=[a.x,a.y,a.z]
