@@ -24,8 +24,10 @@ def exercise(g,n):
  reject(0,'start')
  for i in range(1,n):act(i,'join')
  if n==8:reject(n,'join')
- reject(1,'rounds',value=3)
- act(0,'rounds',value=3)
+ assert created['rounds']==5
+ reject(1,'rounds',value=10)
+ for v in (0,3,6,99,101,105,True,'5'):reject(0,'rounds',value=v)
+ for v in range(100,0,-5):assert act(0,'rounds',value=v)['rounds']==v
  for i in range(1,n):act(i,'ready')
  s=act(0,'start')
  def actor():return int(room['turn'][5:])
@@ -36,6 +38,7 @@ def exercise(g,n):
   assert [len(p['cards']) for p in view['players']]==[2 if j==i else 0 for j in range(n)]
  reject((actor()+1)%n,'call')
  reject(actor(),'raise',amount=19)
+ reject(actor(),'raise',amount=21)
  reject(actor(),'raise',amount=1001)
  reject(actor(),'check')
  stale=room['stamp']
@@ -57,7 +60,11 @@ def exercise(g,n):
  s=act(0)
  while s['phase']=='play':s=act(actor(),'fold')
  assert not any(p['rank'] for p in s['players'])
- act(0,'next')
+ for hand in (3,4):
+  assert act(0,'next')['round']==hand
+  while room['phase']=='play':act(actor(),'fold')
+  assert room['phase']=='reveal'
+ assert act(0,'next')['round']==5
  while room['phase']=='play':
   i=actor()
   v=act(i)
@@ -86,6 +93,7 @@ def test_texas():
   move(r,'call',None,1)
   move(r,'raise',14,2)
   assert r['turn']==2 and g['texas_can_raise'](r,2)
+  assert g['texas_min_raise'](r)==25
   move(r,'call',None,3)
   assert r['turn']==0 and not g['texas_can_raise'](r,0)
   move(r,'call',None,4)

@@ -25,7 +25,7 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
 .title b,.moves b,.potResult,.rank b{overflow-wrap:anywhere}
 .felt{padding:12px 6px;margin:10px 0}
 .pot{color:#fff3bd;font-size:14px}.pot b{font-size:21px}
-.cards,.pocket,.buttons,#raiseForm{display:flex;align-items:center;justify-content:center;gap:6px}
+.cards,.pocket,.buttons,.chipSlider{display:flex;align-items:center;justify-content:center;gap:6px}
 .cards{margin:7px 0}
 .poker{display:grid;place-content:center;background:#fffef6;color:#222136;font:bold clamp(19px,5.5vw,29px)/1 system-ui;width:clamp(36px,12vw,68px);aspect-ratio:5/7;box-shadow:0 3px #16332b;border-radius:8px;text-align:center}
 .poker em{font-style:normal}.red{color:#c52e42}
@@ -37,7 +37,11 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
 #clock,.award{color:#6644b5}
 .buttons,#raiseForm{margin-top:9px}
 .buttons button{flex:1;padding:10px 4px}
-#amount{flex:1;min-width:0;margin:0;padding:6px;font-size:16px}
+#raiseForm{border-top:1px solid #d2c7ed;padding-top:10px}
+#handCount,#chipTotal{font-size:22px;font-weight:850;color:#5834a2;font-variant-numeric:tabular-nums}
+.chipSlider{gap:10px;margin:8px 0 4px}
+.chipSlider button{min-width:44px;min-height:40px;padding:4px}
+#rounds,#amount{flex:1;min-width:0;height:44px;margin:0;padding:0;accent-color:#6246b3;cursor:pointer;touch-action:pan-y;background:transparent;border:0}
 .roster{margin:12px 0}
 .player{align-content:center;min-width:0;overflow:hidden}
 .active{outline:2px solid #176452;background:#b8f3d6}

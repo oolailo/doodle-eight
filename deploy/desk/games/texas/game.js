@@ -9,7 +9,10 @@ function action(key,label,off=false,style='gold'){
 }
 function waitingRoom(s,me){
  const ready=s.players.length>=2&&s.players.every(p=>p===me||p.ready&&p.online)
- return `<div class="row settings"><b>对局手数</b>${s.host?'<select id="rounds" aria-label="对局手数">'+range(10).map(i=>`<option value="${i+1}" ${i+1===s.rounds?'selected':''}>${i+1} 手</option>`).join('')+'</select>':'<b>'+s.rounds+' 手</b>'}</div>
+ return `<div class="settings"><div class="row"><b>对局手数</b><output id="handCount" for="rounds">${s.rounds} 手</output></div>
+ ${s.host?`<div class="chipSlider"><button type="button" data-step="-5">−5</button>
+ <input id="rounds" type="range" min="5" max="100" step="5" value="${s.rounds}" aria-label="对局手数">
+ <button type="button" data-step="5">+5</button></div>`:''}</div>
  <div class="row"><b>玩家 · ${s.players.length}/8</b><button onclick="showFriends()">邀请好友</button></div>
  ${seats(s)}${s.host?action('start',ready?'开始游戏':'等待玩家准备',!ready,'primary'):action('ready',me.ready?'取消准备':'准备',false,'primary')}`
 }
@@ -37,7 +40,13 @@ function controls(s,me){
  return `<div class="moves"><div class="row"><b>${mine?'轮到你了':esc(turn.nick)+' 行动中'}</b><b id="clock">${s.seconds}s</b></div>
  ${mine?`<div class="buttons">${action('fold','弃牌',false,'')}${s.call?action('call',(s.call===me.stack?'全下跟注 ':'跟注 ')+s.call):action('check','过牌')}
  ${s.canRaise?action('all','全下',false,'coral'):''}</div>
- ${s.canRaise&&s.minimum<s.maximum?`<form id="raiseForm"><label for="amount">加注至</label><input id="amount" type="number" inputmode="numeric" min="${s.minimum}" max="${s.maximum}" value="${s.minimum}" required><button class="mint">确认加注</button></form>`:''}`:''}</div>`
+ ${s.canRaise&&s.minimum<s.maximum?`<form id="raiseForm">
+ <div class="row"><label for="amount">加注至 <output id="chipTotal" for="amount">${s.minimum}</output></label><button class="mint">确认加注</button></div>
+ <div class="chipSlider">
+ <button type="button" data-step="-5">−5</button>
+ <input id="amount" type="range" step="5" min="${s.minimum}" max="${s.maximum-s.maximum%5}" value="${s.minimum}">
+ <button type="button" data-step="5">+5</button>
+ </div></form>`:''}`:''}</div>`
 }
 function tableView(s,me){
  const live=s.phase==='play',done=s.phase==='done'
@@ -67,14 +76,34 @@ function display(s){
  ${s.phase==='wait'?waitingRoom(s,me):tableView(s,me)}
  <div class="foot">${action('leave','离开房间',false,'')}</div>`
  if(prior!=null&&$('amount'))$('amount').value=prior
+ syncSlider()
 }
-$('play').onchange=e=>{if(e.target.id==='rounds')act('rounds',{value:+e.target.value})}
+function syncSlider(){
+ const slider=$('rounds')||$('amount')
+ if(!slider)return
+ if(slider.id==='rounds')$('handCount').textContent=slider.value+' 手'
+ else $('chipTotal').textContent=slider.value
+ for(const b of slider.parentElement.querySelectorAll('[data-step]')){
+  const next=slider.valueAsNumber+Number(b.dataset.step)
+  b.disabled=next<Number(slider.min)||next>Number(slider.max)
+ }
+}
+$('play').oninput=e=>{if(e.target.type==='range')syncSlider()}
+$('play').onchange=e=>{if(e.target.id==='rounds'&&+e.target.value!==current.rounds)act('rounds',{value:+e.target.value})}
 $('play').onsubmit=e=>{
  e.preventDefault()
  const amount=+$('amount').value
  if(amount!==current.maximum||confirm('确认全下？'))act('raise',{amount})
 }
 $('play').onclick=e=>{
+ const step=e.target.closest('[data-step]')?.dataset.step
+ if(step){
+  if(pending)return
+  const slider=$('rounds')||$('amount')
+  slider.valueAsNumber+=Number(step)
+  if(slider.id==='rounds')act('rounds',{value:slider.valueAsNumber})
+  return syncSlider()
+ }
  const a=e.target.closest('[data-act]')?.dataset.act
  if(!a||pending)return
  if(a==='all'){if(confirm('确认投入剩余全部筹码？'))act('raise',{amount:current.maximum});return}

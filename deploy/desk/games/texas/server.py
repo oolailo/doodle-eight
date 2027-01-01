@@ -25,7 +25,7 @@ def texas_game(req,d):
   code=str(100000+secrets.randbelow(900000))
   while code in texas_rooms:code=str(100000+secrets.randbelow(900000))
   texas_rooms[code]=dict(code=code,title=nicknames[user]+'的房间',public=d.get('public') is True,people={},
-                        phase='wait',rounds=3,round=0,last=now,stamp=secrets.token_hex(8))
+                        phase='wait',rounds=5,round=0,last=now,stamp=secrets.token_hex(8))
  r=texas_rooms.get(code)
  require(r,'房间已失效')
  ps=r['people']
@@ -57,7 +57,7 @@ def texas_game(req,d):
     me['ready']=not me['ready']
    elif a=='rounds':
     v=d.get('value')
-    require(host and type(v)==int and 1<=v<=10,'请房主选择 1–10 手')
+    require(host and type(v)==int and 5<=v<=100 and v%5==0,'请房主选择 5 到 100 手，手数须为 5 的倍数')
     r.update(rounds=v,stamp=secrets.token_hex(8))
     for p in ps.values():p['ready']=False
    else:
@@ -131,6 +131,10 @@ def texas_can_raise(r,u):
  return (p['acted'] is None or r['price']-p['acted']>=r['step']) and any(
   v!=u and r['people'][v]['stack'] for v in texas_live(r))
 
+def texas_min_raise(r):
+ # Split pots can leave stacks and all-in bets off the five-chip grid.
+ return ((r['price']+r['step']+4)//5)*5
+
 def texas_move(r,a,amount,now):
  u=r['turn']
  p=r['people'][u]
@@ -144,7 +148,7 @@ def texas_move(r,a,amount,now):
  elif a=='raise':
   cap=p['bet']+p['stack']
   require(texas_can_raise(r,u) and type(amount)==int and r['price']<amount<=cap and
-          (amount==cap or amount>=r['price']+r['step']),'加注金额不合法')
+          (amount==cap or (amount%5==0 and amount>=texas_min_raise(r))),'加注金额不合法')
   texas_pay(p,amount-p['bet'])
   p['note']='加注' if r['price'] else '下注'
   r.update(step=max(r['step'],amount-r['price']),price=amount)
@@ -225,6 +229,6 @@ def texas_view(r,user,owner,now):
   s.update(turn=ps[r['turn']]['id'],seconds=max(0,int(r['deadline']-now+.99)))
   if user==r['turn']:
    cap=me['stack']+me['bet']
-   s.update(call=min(me['stack'],r['price']-me['bet']),minimum=min(cap,r['price']+r['step']),
+   s.update(call=min(me['stack'],r['price']-me['bet']),minimum=min(cap,texas_min_raise(r)),
             maximum=cap,canRaise=cap>r['price'] and texas_can_raise(r,user))
  return s
