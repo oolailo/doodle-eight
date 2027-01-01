@@ -30,34 +30,60 @@ def exercise(g,n):
  for i in range(1,n):act(i,'ready')
  act(0,'start')
  totals=[0]*n
+ history=[[] for _ in range(n)]
  for rnd in (1,2):
+  assert all(p['live'] is None for p in act(0)['players'])
   reject(0,'confirm',rolls=0)
   for i in range(n):
-   first=act(i,'roll',rolls=0)
-   assert len(first['hand'])==5 and first['round']==rnd
+   def throw(values,rolls,indices=None,choice=0):
+    from unittest.mock import patch
+    with patch.object(g['secrets'],'randbelow',side_effect=[v-1 for v in values]):
+     return act(i,'roll',rolls=rolls,indices=indices,choice=choice)
+   first=throw([1,1,1,2,3,4],0)
+   assert first['options']['7']==[(1000,'1点×3'),(300,'单1 + 单1 + 单1')]
    assert 'results' not in first and not any('hand' in p for p in first['players'])
    assert act(i,'join')['hand']==first['hand']
    if i==0:
-    for bad in ([],[0,0],[5],[-1],[True],['3']):reject(i,'roll',rolls=1,indices=bad)
-    second=act(i,'roll',rolls=1,indices=[0,2])
-    assert all(first['hand'][k]==second['hand'][k] for k in [1,3,4])
+    for bad in ([],[0,0],[6],[-1],[True],['3'],[0,3]):reject(i,'roll',rolls=1,indices=bad)
+    second=throw([1,2,3,4,6],1,[0])
+    assert second['locked']==1 and second['points']==100
+    assert act(1)['players'][0]['live']==100
+    assert act(0,'join')['locked']==1
+    reject(i,'roll',rolls=2,indices=[0])
+    reject(i,'confirm',rolls=2,indices=[0,1])
     reject(i,'roll',rolls=1,indices=[1])
-    first=act(i,'roll',rolls=2,indices=list(range(5)))
-    reject(i,'roll',rolls=3,indices=[3])
-   totals[i]+=first['points']
-   result=act(i,'confirm',rolls=first['rolls'])
+    if rnd==1:
+     for k in range(1,6):
+      result=throw([1]*(5-k),k+1,[k])
+     earned=600
+    else:
+     result=throw([2,2,3,4],2,[1])
+     assert result['players'][0]['bust'] and result['points']==0
+     earned=0
+   elif i==1 and rnd==2:
+    result=throw([2,3,6],1,[0,1,2])
+    earned=0
+   else:
+    result=act(i,'confirm',rolls=1,indices=[0,1,2],choice=i%2)
+    earned=300 if i%2 else 1000
+   totals[i]+=earned
+   history[i].append(earned)
    if i<n-1:
     assert result['phase']=='play' and 'results' not in result
-    reject(i,'roll',rolls=first['rolls'],indices=[1])
-    reject(i,'confirm',rolls=first['rolls'])
+    reject(i,'roll',rolls=result['rolls'],indices=[1])
   assert result['phase']==('done' if rnd==2 else 'reveal')
   assert [p['score'] for p in result['players']]==totals
   assert all(act(i)['results']==result['results'] for i in range(n))
   assert len(result['results'])==n
+  by_id={x['id']:x for x in act(1,'join')['results']}
+  for i,p in enumerate(result['players']):
+   row=by_id[p['id']]
+   assert row['history']==history[i] and row['score']==sum(row['history'])
   if rnd==1:
    reject(1,'next')
    act(0,'next')
  assert act(0,'again')['phase']=='wait'
+ assert all(not p['history'] and not p['score'] for p in room['people'].values())
  del g['dice_rooms'][code]
 
 def test_dice():
@@ -69,8 +95,12 @@ def test_dice():
   path.with_name('index.html').write_bytes(release['html'].encode())
   g=runpy.run_path(str(path))
   assert g['party_page']('/?game=dice')==g['DICE_PAGE']
-  for hand,score in [('54132',500),('65432',750),('11111',4000),('55551',1100),('33315',450),('22446',0),('15156',300),('66666',2400)]:
-   assert g['dice_score'](list(map(int,hand)))[0]==score
+  for hand,score in [('541322',500),('654322',750),('111112',4000),('555512',1100),
+                     ('333152',450),('224466',0),('151562',300),('666662',2400),
+                     ('615432',1500),('123451',600),('234565',800),('222666',800),
+                     ('111111',8000),('666666',4800)]:
+   options=g['dice_options'](list(map(int,hand)),0)
+   assert max((v[0][0] for v in options.values()),default=0)==score
   for n in range(2,9):exercise(g,n)
  print('PASS dice scoring, 2-8 players, private rolls, selective rerolls and simultaneous reveal')
 

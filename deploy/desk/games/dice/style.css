@@ -17,12 +17,13 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
 .roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:18px 0}
 .player{display:grid;text-align:center;background:#f1ecff;padding:9px 4px;border-radius:12px;font-size:14px}
 .player b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.player small{font-size:12px}
+.livePoints{color:#075f52;font-size:15px;margin:3px 0;font-variant-numeric:tabular-nums}
 .self{background:#fff0b4}
 .felt{margin:14px 0;border:5px solid #30233a;border-radius:26px;background:radial-gradient(ellipse at 50% 32%,#248574,#0a4b48);box-shadow:inset 0 0 0 3px #e7ae5d,inset 0 0 0 8px #113c3c,inset 0 0 30px #001e26;color:white;padding:24px 0;text-align:center}
 .score{min-height:36px;display:flex;justify-content:center;gap:14px;align-items:center;font-size:14px}
 .score strong{font-size:24px;color:#ffe58b}.conceal{visibility:hidden}
-.tray{display:flex;gap:clamp(6px,2vw,22px);justify-content:center;margin:35px 0 39px}
-.die{--size:clamp(32px,12.5vw,86px);--half:calc(var(--size)/2);width:var(--size);height:var(--size);padding:0;position:relative;perspective:450px;touch-action:manipulation;transition:transform .15s;background:none;box-shadow:none;border:none;opacity:1}
+.tray{display:flex;gap:clamp(6px,1.8vw,20px);justify-content:center;margin:35px 0 39px}
+.die{--size:clamp(32px,11.8vw,86px);--half:calc(var(--size)/2);width:var(--size);height:var(--size);padding:0;position:relative;perspective:450px;touch-action:manipulation;transition:transform .15s;background:none;box-shadow:none;border:none;opacity:1}
 .die::before{content:"";position:absolute;inset:20% 1% -10%;background:#072d32a8;border-radius:30%;filter:blur(4px)}
 .die[aria-pressed=true]{transform:translateY(-11px);outline:3px solid #ffdb59;outline-offset:3px;border-radius:17%}
 .die[aria-pressed=true]::after{content:"✓";position:absolute;bottom:-28px;left:0;right:0;color:#ffdf64;font-size:17px}
@@ -55,8 +56,30 @@ thead,.straights{background:#fff0bd}tbody th{font:24px/1 system-ui}
 @media(max-width:520px){.roster{grid-template-columns:repeat(2,minmax(0,1fr))}#play,.box{padding:11px}button,.controls button{padding:9px 7px;font-size:13px}.result{font-size:14px}.hint{font-size:13px}.hero{padding:15px 6px}.title{font-size:16px}}
 .miniHand,.straights b{display:flex;gap:3px}
 .straights{row-gap:8px}
+@media(max-width:380px){#help{padding:12px}table{font-size:12px}.miniHand{gap:2px}.miniHand .mini{width:18px}}
 .mini{display:inline-grid;vertical-align:middle;grid-template:repeat(3,1fr)/repeat(3,1fr);width:clamp(20px,6vw,30px);aspect-ratio:1;padding:2px;place-items:center;border:1.5px solid #252337;border-radius:5px;background:#fffdf6}
 .mini i{width:78%;aspect-ratio:1;background:#252337;border-radius:50%}
 .mini.f1 i,.mini.f4 i{background:#cb291a}
 .mini.f1 i{width:150%}
-@media(max-width:365px){.tray{gap:6px}.die{--size:12vw}.result{gap:0 6px}}
+@media(max-width:365px){.tray{gap:6px}.die{--size:11.5vw}.result{gap:0 6px}}
+.shakeBar{display:flex;align-items:center;justify-content:center;gap:12px;margin:16px 0}
+.shakeBar button{font-size:13px;padding:6px 10px;white-space:nowrap}
+.shakeBar button[aria-pressed=true]{background:#a5efdb}
+.shakeBar small{font-size:12px}
+.ledger{overflow-x:auto;margin:10px 0 5px;border:2px solid #252337;border-radius:13px;--name:clamp(100px,30vw,180px)}
+.ledger table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.ledger th,.ledger td{padding:10px 6px;border:0;border-bottom:1px solid #e5dfd4;min-width:65px;white-space:nowrap}
+.ledger tr>*:first-child,.ledger tr>*:nth-child(2){position:sticky;z-index:1;background:#fffdf6}
+.ledger tr>*:first-child{left:0;width:var(--name);min-width:var(--name);text-align:left;white-space:normal;overflow-wrap:anywhere;font:700 13px/1.4 system-ui}
+.ledger tr>*:nth-child(2){left:var(--name);min-width:56px;font-weight:800;color:#075f52;box-shadow:2px 0 4px #25233712}
+.ledger tr.mine>*{background:#dff8ef}
+.ledger thead tr>*:nth-child(-n+2){background:#fff0bd}
+.ledgerNote{font-size:12px}
+
+.die.kept{opacity:.74}
+.die.kept::after{content:'🔒';position:absolute;bottom:-26px;left:0;right:0;font-size:15px}
+.pick{margin-top:12px;text-align:center;font-size:14px}
+.pick select{width:100%;font-size:14px;background:#fff8de}
+#choices .controls button{padding:11px 8px;flex:auto}
+#choices .controls button:first-child:not(:only-child){flex:0 0 auto}
+@media(max-width:400px){#choices .controls button{font-size:12px;padding:10px 5px}}

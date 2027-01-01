@@ -1,4 +1,4 @@
-"""Five dice, simultaneous private hands, authoritative rolls and shared results."""
+"""Six dice, simultaneous private hands, authoritative rolls and shared results."""
 dice_rooms={}
 
 def dice_clean(now):
@@ -15,32 +15,59 @@ def dice_busy():
 
 dice_lobby,dice_resume,dice_presence,dice_invite,dice_member=party_room_services(dice_rooms,dice_clean,'dice','谁是骰子王')
 
-def dice_score(hand):
- counts=collections.Counter(hand)
- if len(counts)==5 and max(hand)-min(hand)==4:
-  return (500 if min(hand)==1 else 750),str(min(hand))+'–'+str(max(hand))+' 顺子'
- total=0
- parts=[]
- for face,n in sorted(counts.items(),key=lambda x:-x[1]):
-  if n>=3:
-   total+=(1000 if face==1 else 100*face)*2**(n-3)
-   parts.append(str(face)+' 点×'+str(n))
-  elif face in (1,5):
-   total+=n*(100 if face==1 else 50)
-   parts.append(str(face)+' 点×'+str(n))
- return total,' + '.join(parts) or '无计分组合'
+def dice_options(hand,locked):
+ # Each bit identifies a physical die. Partition a selection into disjoint
+ # scoring groups, always taking the lowest remaining bit first.
+ groups={}
+ for mask in range(1,64):
+  if mask & locked:continue
+  faces=sorted(v for i,v in enumerate(hand) if mask & (1<<i))
+  face,n=faces[0],len(faces)
+  if face==faces[-1]:
+   if n==1 and face in (1,5):
+    groups[mask]=(100 if face==1 else 50,f'单{face}')
+   elif n>=3:
+    groups[mask]=((1000 if face==1 else 100*face)*2**(n-3),f'{face}点×{n}')
+  elif n>=5 and faces==list(range(face,face+n)):
+   groups[mask]=(1500 if n==6 else 500 if face==1 else 750,f'{face}–{faces[-1]}顺子')
+ plans={0:{(0,())}}
+ options={}
+ for mask in range(1,64):
+  if mask & locked:continue
+  ways=set()
+  for part,(points,label) in groups.items():
+   if not part & (mask & -mask) or part & mask!=part:continue
+   for subtotal,labels in plans.get(mask^part,()):
+    ways.add((points+subtotal,tuple(sorted(labels+(label,)))))
+  if ways:
+   plans[mask]=ways
+   options[str(mask)]=[(score,' + '.join(labels)) for score,labels in sorted(ways,reverse=True)]
+ return options
+
+def dice_throw(p):
+ for i in range(6):
+  if not p['locked'] & (1<<i):p['hand'][i]=secrets.randbelow(6)+1
+ p['rolls']+=1
+ p['options']=dice_options(p['hand'],p['locked'])
+ if not p['options']:
+  p.update(points=0,bust=True,confirmed=True)
+
+def dice_label(p):
+ if p['bust']:return '爆骰 · 本轮清零'
+ return ' / '.join(p['groups'])
 
 def dice_start(r):
  r.update(phase='play',round=r['round']+1,stamp=secrets.token_hex(8))
  for p in r['people'].values():
-  p.update(hand=[],rolls=0,confirmed=False)
+  p.update(hand=[0]*6,rolls=0,confirmed=False,points=0,locked=0,groups=[],options={},bust=False)
 
 def dice_reveal(r):
  rows=[]
  for p in r['people'].values():
-  points,label=dice_score(p['hand'])
-  p['score']+=points
-  rows.append(dict(id=p['id'],nick=p['nick'],hand=p['hand'][:],points=points,label=label,score=p['score']))
+  points,label=p['points'],dice_label(p)
+  p['history'].append(points)
+  p['score']=sum(p['history'])
+  rows.append(dict(id=p['id'],nick=p['nick'],hand=p['hand'][:],points=points,label=label,score=p['score'],history=p['history'][:]))
  r.update(phase='done' if r['round']==r['rounds'] else 'reveal',
           results=sorted(rows,key=lambda x:-x['points']),stamp=secrets.token_hex(8))
 
@@ -62,7 +89,7 @@ def dice_game(req,d):
  if a in ('create','join') and user not in ps:
   require(r['phase']=='wait' and len(ps)<8,'游戏已开始或房间已满')
   seat=min(set(range(8))-{p['seat'] for p in ps.values()})
-  ps[user]=dict(id=secrets.token_hex(8),seat=seat,nick=nicknames[user],seen=now,ready=False,score=0,invites={})
+  ps[user]=dict(id=secrets.token_hex(8),seat=seat,nick=nicknames[user],seen=now,ready=False,score=0,history=[],invites={})
  require(user in ps,'座位已失效')
  me=ps[user]
  me['seen']=r['last']=now
@@ -91,19 +118,25 @@ def dice_game(req,d):
   elif a in ('roll','confirm'):
    require(phase=='play' and not me['confirmed'],'已锁定，等待开骰')
    require(d.get('rolls')==me['rolls'],'骰子已变化，请重新选择')
-   if a=='roll':
-    require(me['rolls']<3,'重投次数已用完')
-    if not me['rolls']:me['hand']=[1+secrets.randbelow(6) for _ in range(5)]
-    else:
-     indices=d.get('indices')
-     require(type(indices)==list and 1<=len(indices)<=5 and all(type(i)==int and 0<=i<5 for i in indices)
-             and len(set(indices))==len(indices),'请选择要重投的骰子')
-     for i in indices:me['hand'][i]=1+secrets.randbelow(6)
-    me['rolls']+=1
+   if not me['rolls']:
+    require(a=='roll','请先摇骰')
+    dice_throw(me)
    else:
-    require(me['rolls'],'请先摇骰')
-    me['confirmed']=True
-    if all(p['confirmed'] for p in ps.values()):dice_reveal(r)
+    indices=d.get('indices')
+    require(type(indices)==list and 1<=len(indices)<=6 and all(type(i)==int and 0<=i<6 for i in indices)
+            and len(set(indices))==len(indices),'请选择计分骰子')
+    mask=sum(1<<i for i in indices)
+    plans=me['options'].get(str(mask),[])
+    choice=d.get('choice',0)
+    require(type(choice)==int and 0<=choice<len(plans),'所选骰子不能这样计分')
+    points,label=plans[choice]
+    me['locked']|=mask
+    me['points']+=points
+    me['groups'].append(label)
+    if a=='confirm' or me['locked']==63:
+     me.update(confirmed=True,options={})
+    else:dice_throw(me)
+   if all(p['confirmed'] for p in ps.values()):dice_reveal(r)
   elif a=='next':
    require(host and phase=='reveal','请等待房主开始下一轮')
    dice_start(r)
@@ -114,16 +147,17 @@ def dice_game(req,d):
    r.pop('results',None)
    for u,p in list(ps.items()):
     if now-p['seen']>=30:del ps[u]
-    else:p.update(score=0,ready=False,confirmed=False,hand=[],rolls=0)
+    else:p.update(score=0,history=[],ready=False,confirmed=False,hand=[],rolls=0)
   else:require(False,'未知操作')
  phase=r['phase']
  players=[dict(id=p['id'],seat=p['seat'],nick=p['nick'],score=p['score'],ready=p['ready'],
+               bust=phase=='play' and p['bust'],live=p['points'] if phase=='play' and p['rolls'] else None,
                online=now-p['seen']<15,confirmed=p.get('confirmed',False)) for p in ps.values()]
  state=dict(code=code,title=r['title'],stamp=r['stamp'],phase=phase,round=r['round'],rounds=r['rounds'],
             players=players,me=me['id'],owner=ps[owner]['id'],host=host,
             canAbort=host and phase in ('play','reveal') and any(now-p['seen']>=30 for p in ps.values()))
  if phase=='play':
-  points,label=dice_score(me['hand'])
-  state.update(hand=me['hand'][:],rolls=me['rolls'],points=points,label=label)
+  state.update(hand=me['hand'][:],rolls=me['rolls'],points=me['points'],label=dice_label(me),
+               locked=me['locked'],options=me['options'])
  if phase in ('reveal','done'):state['results']=r['results']
  return state
