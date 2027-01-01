@@ -65,6 +65,7 @@ function playArea(s,me){
  ${s.label&&!me.bust?'<small>已计分 · '+esc(s.label)+'</small>':''}
  <div id="choices">${controls}</div>
  ${!me.confirmed&&navigator.maxTouchPoints?'<div class="shakeBar"><button id="shake" data-act="shake" aria-pressed="false">开启摇一摇</button><small id="shakeNote" role="status"></small></div>':''}
+ ${s.hot.length?`<div class="revealRows"><b class="hotSummary">本轮满骰记录${me.bust?' · 已清零':''}</b>${hotRows(s)}</div>`:''}
  ${roster(s,false)}`
 }
 function scoreTable(s,totals){
@@ -84,12 +85,20 @@ function scoreTable(s,totals){
   <tbody>${cells}</tbody></table>
  </div><small class="ledgerNote">同分并列${s.round>1?' · 左右滑动查看各轮得分':''}</small>`
 }
+function hotRows(p){
+ return p.hot.map((h,i)=>`<div class="result hotRow"><b>满骰 ${i+1}</b><span class="miniHand">${h.hand.map(symbol).join('')}</span><b>+${h.points}</b><small>${esc(h.label)}</small></div>`).join('')
+}
+function revealPlayer(p){
+ const details=p.hot.length
+ return (details?`<div class="hotSummary"><b>${esc(p.nick)}</b><b>本轮 +${p.points}</b></div>${hotRows(p)}`:'')+
+  `<div class="result"><b>${details?'最后一组':esc(p.nick)}</b><span class="miniHand">${p.hand.map(symbol).join('')}</span><b>+${p.subtotal}</b><small>${esc(p.label)}</small></div>`
+}
 function results(s){
  const done=s.phase==='done', rows=s.results
  const totals=[...rows].sort((a,b)=>b.score-a.score)
  const best=done?totals:rows,field=done?'score':'points'
  const leaders=best.filter(p=>p[field]===best[0][field]).map(p=>esc(p.nick)).join('、')
- const reveal=`<h2>第 ${s.round} 轮开骰</h2><div class="revealRows">${rows.map(p=>`<div class="result"><b>${esc(p.nick)}</b><span class="miniHand">${p.hand.map(symbol).join('')}</span><b>+${p.points}</b><small>${esc(p.label)}</small></div>`).join('')}</div>`
+ const reveal=`<h2>第 ${s.round} 轮开骰</h2><div class="revealRows">${rows.map(revealPlayer).join('')}</div>`
  const table=scoreTable(s,totals)
  return `<div class="victory"><b>${done?'👑 骰子王':'第 '+s.round+' 轮 · 领先'}</b><h2>${leaders}</h2>${done?'总分 ':''}${best[0][field]} 分</div>
  ${done?table+reveal:reveal+table}

@@ -59,7 +59,7 @@ def dice_label(p):
 def dice_start(r):
  r.update(phase='play',round=r['round']+1,stamp=secrets.token_hex(8))
  for p in r['people'].values():
-  p.update(hand=[0]*6,rolls=0,confirmed=False,points=0,locked=0,groups=[],options={},bust=False)
+  p.update(hand=[0]*6,rolls=0,confirmed=False,points=0,locked=0,hot=[],subtotal=0,groups=[],options={},bust=False)
 
 def dice_reveal(r):
  rows=[]
@@ -67,7 +67,7 @@ def dice_reveal(r):
   points,label=p['points'],dice_label(p)
   p['history'].append(points)
   p['score']=sum(p['history'])
-  rows.append(dict(id=p['id'],nick=p['nick'],hand=p['hand'][:],points=points,label=label,score=p['score'],history=p['history'][:]))
+  rows.append(dict(id=p['id'],nick=p['nick'],hand=p['hand'][:],points=points,label=label,hot=p['hot'][:],subtotal=0 if p['bust'] else p['subtotal'],score=p['score'],history=p['history'][:]))
  r.update(phase='done' if r['round']==r['rounds'] else 'reveal',
           results=sorted(rows,key=lambda x:-x['points']),stamp=secrets.token_hex(8))
 
@@ -132,11 +132,14 @@ def dice_game(req,d):
     points,label=plans[choice]
     me['locked']|=mask
     me['points']+=points
+    me['subtotal']+=points
     me['groups'].append(label)
     if a=='confirm':
      me.update(confirmed=True,options={})
     else:
-     if me['locked']==63:me['locked']=0
+     if me['locked']==63:
+      me['hot'].append(dict(hand=me['hand'][:],points=me['subtotal'],label=dice_label(me)))
+      me.update(locked=0,groups=[],subtotal=0)
      dice_throw(me)
    if all(p['confirmed'] for p in ps.values()):dice_reveal(r)
   elif a=='next':
@@ -160,6 +163,6 @@ def dice_game(req,d):
             canAbort=host and phase in ('play','reveal') and any(now-p['seen']>=30 for p in ps.values()))
  if phase=='play':
   state.update(hand=me['hand'][:],rolls=me['rolls'],points=me['points'],label=dice_label(me),
-               locked=me['locked'],options=me['options'])
+               locked=me['locked'],hot=me['hot'][:],options=me['options'])
  if phase in ('reveal','done'):state['results']=r['results']
  return state

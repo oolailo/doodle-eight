@@ -267,7 +267,7 @@ if "if 'whoReply' in d:" not in g:
   return {'ok':True}
  if 'whoChunk' in d:""")
 g=g.replace('or who_busy() or any(', 'or who_busy() or dice_busy() or any(')
-data['version']=63
+data['version']=64
 assert "'category_state','who_admin'" in g and 'whoChunk' in g
 assert 'packs=' not in g and 'load_bank(d[' in g and 'bankSize' in g
 assert 's.allBonus' in h and 'allBonus=r.get' in g and 'r["all_bonus"]=0' in g

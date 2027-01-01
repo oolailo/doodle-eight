@@ -61,6 +61,10 @@ def exercise(g,n):
      reject(i,'roll',rolls=6,indices=[5])
      hot=throw([2,2,2,6,6,6],7,list(range(6)))
      assert hot['points']==2100 and hot['locked']==0
+     assert [h['points'] for h in hot['hot']]==[600,1500]
+     assert [h['hand'] for h in hot['hot']]==[[1]*6,[1,2,3,4,5,6]]
+     assert act(i,'join')['hot']==hot['hot']
+     assert act(1)['hot']==[] and 'hot' not in act(1)['players'][0]
      result=act(i,'confirm',rolls=8,indices=list(range(6)))
      earned=2900
     else:
@@ -88,7 +92,13 @@ def exercise(g,n):
   for i,p in enumerate(result['players']):
    row=by_id[p['id']]
    assert row['history']==history[i] and row['score']==sum(row['history'])
+  winner=by_id[result['players'][0]['id']]
+  if rnd==2:
+   busted=by_id[result['players'][1]['id']]
+   assert busted['points']==0 and busted['hot'][0]['points']==1200
+   assert not winner['hot']
   if rnd==1:
+   assert winner['hot']==hot['hot'] and winner['subtotal']==800
    reject(1,'next')
    act(0,'next')
  assert act(0,'again')['phase']=='wait'
