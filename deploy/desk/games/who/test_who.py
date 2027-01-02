@@ -84,9 +84,9 @@ def exercise(g,n):
  reject(0,'guess',stamp=act(0)['stamp'],value=cards[0])
  for i in range(1,n):
   end=act(i,'guess',stamp=act(i,'choose',stamp=act(i)['stamp'])['stamp'],value=cards[i])
- assert end['phase']=='done' and [p['score'] for p in end['players']]==[0]+list(range(n,1,-1))
+ assert end['phase']=='done' and [p['score'] for p in end['players']]==[0]+list(range(n+2,3,-1))
  assert [p['place'] for p in end['ranking']]==list(range(1,n+1))
- assert [p['points'] for p in end['ranking']]==list(range(n,1,-1))+[0]
+ assert [p['points'] for p in end['ranking']]==list(range(n+2,3,-1))+[0]
  assert act(1)['ranking']==end['ranking']
  assert 'ranking' not in s
  assert act(0,'again')['phase']=='wait'
@@ -97,7 +97,7 @@ def exercise(g,n):
   end=act(i,'guess',stamp=act(i,'choose',stamp=act(i)['stamp'])['stamp'],value=wrong)
  assert end['phase']=='done' and all(p['guessed'] and not p['solved'] for p in end['players'])
  assert all(p['place']==1 and p['points']==0 for p in end['ranking'])
- assert sum(p['score'] for p in end['ranking'])==sum(range(2,n+1))
+ assert sum(p['score'] for p in end['ranking'])==sum(range(4,n+3))
  # Start fresh after a mixed round and an all-wrong round.
  act(0,'again')
  for i in range(1,n):act(i,'ready')
@@ -105,9 +105,21 @@ def exercise(g,n):
  for i in range(n):
   pick=act(i,'choose',stamp=state['stamp'])
   state=act(i,'guess',stamp=pick['stamp'],value=r['people']['user'+str(i)]['card'])
-  if i<n-1:assert f'+{n-i} 分' in state['notice']
- assert [p['points'] for p in state['ranking']]==list(range(n,0,-1))
- assert sum(p['score'] for p in state['ranking'])==n*(n+1)-1
+  if i<n-1:assert f'+{n-i+2} 分' in state['notice']
+ assert [p['points'] for p in state['ranking']]==list(range(n+2,2,-1))
+ assert sum(p['score'] for p in state['ranking'])==n*(n+1)-1+2*(2*n-1)
+ if n==2:
+  for target,bonus in [(4,2),(5,1),(8,1),(9,0)]:
+   act(0,'again')
+   act(1,'ready')
+   state=act(0,'start')
+   for _ in range(target-1):
+    for i in (0,1):state=act(i,'pass',stamp=state['stamp'])
+   assert state['round']==target
+   for i in (0,1):
+    pick=act(i,'choose',stamp=state['stamp'])
+    state=act(i,'guess',stamp=pick['stamp'],value=r['people']['user'+str(i)]['card'])
+   assert [p['points'] for p in state['ranking']]==[2+bonus,1+bonus]
  for name,size in [('测试2',10),('测试3',32),('测试4',32),('测试5',32),('测试6',32),('测试7',32),('测试8',32),('测试9',32)]:
   act(0,'again')
   act(0,'deck',value=name)

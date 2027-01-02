@@ -38,8 +38,8 @@ function controls(s,me){
  const turn=s.players.find(p=>p.id===s.turn)
  const mine=turn===me
  return `<div class="moves"><div class="row"><b>${mine?'轮到你了':esc(turn.nick)+' 行动中'}</b><b id="clock">${s.seconds}s</b></div>
- ${mine?`<div class="buttons">${action('fold','弃牌',false,'')}${s.call?action('call',(s.call===me.stack?'全下跟注 ':'跟注 ')+s.call):action('check','过牌')}
- ${s.canRaise?action('all','全下',false,'coral'):''}</div>
+ ${mine?`<div class="buttons">${action('fold','Fold',false,'')}${s.call?action('call',(s.call===me.stack?'全下跟注 ':'跟注 ')+s.call):action('check','Pass')}
+ ${s.canRaise?action('all','All In!',false,'coral'):''}</div>
  ${s.canRaise&&s.minimum<s.maximum?`<form id="raiseForm">
  <div class="row"><label for="amount">加注至 <output id="chipTotal" for="amount">${s.minimum}</output></label><button class="mint">确认加注</button></div>
  <div class="chipSlider">

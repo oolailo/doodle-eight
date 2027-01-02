@@ -53,3 +53,20 @@ summary{cursor:pointer;margin-top:14px;color:#6246b3;font-weight:bold}
 #play,.box{padding:10px}.title{font-size:16px;margin-bottom:8px}
 button,select{font-size:13px;padding:9px 7px}.player{padding:6px 4px;font-size:13px}
 }
+#amount{
+ -webkit-appearance:none;appearance:none;cursor:grab;
+ --chip:radial-gradient(circle,#ffdb70 0 15%,#c82e48 16% 40%,#fff8e4 41% 47%,#a81d38 48% 53%,transparent 54%),
+ repeating-conic-gradient(from -10deg,#fff9df 0 20deg,#df3651 20deg 45deg);
+ --rail:linear-gradient(#6246b3,#6246b3) center / 100% 7px no-repeat;
+ background:var(--rail)
+}
+#amount:active{cursor:grabbing}
+#amount::-webkit-slider-thumb{
+ -webkit-appearance:none;appearance:none;box-sizing:border-box;width:32px;height:32px;border-radius:50%;
+ background:var(--chip);border:2px solid #252337;box-shadow:0 3px #252337
+}
+#amount::-moz-range-thumb{
+ box-sizing:border-box;width:32px;height:32px;border-radius:50%;
+ background:var(--chip);border:2px solid #252337;box-shadow:0 3px #252337
+}
+#amount::-moz-range-track{background:transparent}

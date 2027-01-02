@@ -147,9 +147,10 @@ def who_game(req,d):
      if me['solved']:
       # The current player is already included in the correct-answer count.
       place=sum(p['solved'] for p in ps.values())
-      points=len(r['order'])-place+1
+      bonus=2 if r['round']<=4 else 1 if r['round']<=8 else 0
+      points=len(r['order'])-place+1+bonus
       me['score']+=points
-      result=f'第{place}个猜对！ +{points} 分'
+      result=f'第{place}个猜对！ +{points} 分'+(f'（含轮次奖励 {bonus} 分）' if bonus else '')
     r['notice']=me['nick']+' · '+result
     who_turn(r,now)
  phase=r['phase']
