@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>谁是唬牌王 · 派对游戏</title>
+<style>
+/* THEME */
+/* STYLE */
+</style>
+<main>
+ <header class="row"><a href="/">‹ 派对游戏</a><b>谁是唬牌王</b><button onclick="$('help').showModal()">玩法说明</button></header>
+ <div id="msg" role="alert"></div>
+ <div id="playerPanel">正在检查登录状态…</div>
+ <section id="playerLobby" hidden>
+  <div class="hero">
+   <div class="emblem" aria-hidden="true">♠ ♡ ♣</div><div><h2>谁是唬牌王</h2><p>三张 A，信不信？</p></div>
+   <div class="steps"><b>暗出牌</b> ✦ <b>相信或质疑</b> ✦ <b>揭晓真相</b></div>
+  </div>
+  <div class="box">
+   <div class="row"><select id="type" aria-label="房间类型"><option value="public">公共房</option><option value="private">私人房</option></select>
+    <button class="gold" onclick="act('create',{public:$('type').value==='public'})">＋ 创建房间</button>
+    <button id="friendButton" onclick="showFriends()">好友清单</button></div>
+   <details id="byCode"><summary>房号加入</summary><form class="row" id="joinForm"><input required id="number" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="六位房号"><button>加入</button></form></details>
+  </div>
+  <div id="resume"></div>
+  <div class="row"><h2 id="listLabel">公共房</h2><button onclick="refresh()">刷新</button></div>
+  <div id="list"></div>
+ </section>
+ <section id="play" hidden></section>
+</main>
+<dialog id="help" aria-labelledby="ruleTitle">
+ <div class="row"><h2 id="ruleTitle">谁是唬牌王 · 玩法</h2><button onclick="$('help').close()">关闭</button></div>
+ <p>2–4 人，两副牌只取 J、Q、K、A 和大小王，共 36 张。每轮每人发 5 张，其余留底。发牌后从 J、Q、K、A 独立随机抽取本轮点数，大小王均可代替它，花色不限。</p>
+ <p>暗出 1–3 张牌，系统自动声明这几张全是指定点数，不能另报张数。下一家可选择相信或质疑。相信后不翻牌，轮到你出牌。</p>
+ <p>质疑时翻开上家刚出的牌。只要一张不符，上家受罚；全都符合，质疑者受罚。</p>
+ <p>每人头顶一个气球。开局时各自的六格玩具转轮随机转一次，只有一格能击破气球。每次受罚自动向自己的气球发射一次，空响后继续，最迟第六次爆破。换轮不重置。</p>
+ <p>气球爆破后淘汰，可继续观战。有人出完牌并被判断，或有人淘汰时，剩余玩家重新发牌。由作出判断的人先出，若已淘汰则顺延。最后保住气球的人获胜。</p>
+ <p>每次行动 25 秒。超时自动相信，出牌超时随机出一张。翻牌结果保留 5 秒。</p>
+</dialog>
+<script>
+/* SHARED */
+/* BLUFF */
+</script></html>

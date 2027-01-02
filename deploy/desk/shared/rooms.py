@@ -1,4 +1,4 @@
-def party_room_services(registry,clean,game_id,title):
+def party_room_services(registry,clean,game_id,title,capacity=8):
  def lobby(name,friends=None):
   now=time.monotonic()
   clean(now)
@@ -7,7 +7,7 @@ def party_room_services(registry,clean,game_id,title):
    host=relay_host(r,now)
    if not host or r['phase']!='wait' or r['public']!=(friends is None):continue
    if friends is not None and not any(u in friends and now-p['seen']<15 for u,p in r['people'].items()):continue
-   rows.append(dict(code=code,title=r['title'],host=r['people'][host]['nick'],count=len(r['people'])))
+   rows.append(dict(code=code,title=r['title'],host=r['people'][host]['nick'],count=len(r['people']),capacity=capacity))
   return rows
 
  def resume(name):
@@ -21,7 +21,7 @@ def party_room_services(registry,clean,game_id,title):
     if not f or not f['accepted'] or now-p['seen']>=15:continue
     f['online']=True
     f['rooms'].append(dict(game=game_id,gameName=title,code=code,title=r['title'],
-     private=not r['public'],playing=r['phase']!='wait',full=len(r['people'])>=8,
+     private=not r['public'],playing=r['phase']!='wait',full=len(r['people'])>=capacity,
      invited=p['invites'].get(f['id'],0)>now and r['phase']=='wait',watching=False))
 
  def invite(req,d,friends,now):

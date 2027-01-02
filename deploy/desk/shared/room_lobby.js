@@ -21,8 +21,8 @@ async function api(a,data={}){
 function message(e){$('msg').textContent=e.message||'连接中断，正在重试'}
 function roomCards(rows,resume){
  return rows.map(x=>'<div class="card row"><div><b>'+esc(x.title)+'</b><br><small>'+x.code+' · '+
-  (resume?'已加入':'房主 '+esc(x.host)+' · '+x.count+'/'+faces.length+' 人')+'</small></div><button data-code="'+x.code+'" '+
-  (!resume&&x.count>=faces.length?'disabled':'')+'>'+(resume?'返回房间':x.count>=faces.length?'已满':'加入')+'</button></div>').join('')
+  (resume?'已加入':'房主 '+esc(x.host)+' · '+x.count+'/'+(x.capacity||faces.length)+' 人')+'</small></div><button data-code="'+x.code+'" '+
+  (!resume&&x.count>=(x.capacity||faces.length)?'disabled':'')+'>'+(resume?'返回房间':x.count>=(x.capacity||faces.length)?'已满':'加入')+'</button></div>').join('')
 }
 async function refresh(){
  if(!profile||pending||current||$('playerLobby').hidden||document.hidden)return

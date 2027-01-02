@@ -3,5 +3,6 @@
   {"id":"relay","name":"画图接龙","description":"你画我猜，下一棒照着猜词画。最后一起揭晓！","seats":"3–12 人 · 同时接龙","art":"relayArt"},
   {"id":"who","name":"猜猜我是谁","description":"开麦提问，翻牌排除。谁能先猜出自己的身份？","seats":"2–8 人 · 语音推理","art":"whoArt"},
   {"id":"dice","name":"谁是骰子王","description":"选骰计分，见好就收，还是再摇一次？","seats":"2–8 人 · 同时摇骰","art":"diceArt"},
-  {"id":"texas","name":"德克萨斯","description":"两张底牌，五张公共牌。谁能拿下底池？","seats":"2–8 人 · 德州扑克","art":"texasArt"}
+  {"id":"texas","name":"德克萨斯","description":"两张底牌，五张公共牌。谁能拿下底池？","seats":"2–8 人 · 德州扑克","art":"texasArt"},
+  {"id":"bluff","name":"谁是唬牌王","description":"三张 A，信不信？看穿对手的虚张声势。","seats":"2–4 人 · 诈唬推理","art":"bluffArt"}
 ]
